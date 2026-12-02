@@ -15,7 +15,7 @@ interface ThemeContextValue {
 }
 
 const THEME_STORAGE_KEY = 'irm-baitussalam:theme'
-const TRANSITION_DURATION = 650 // ms
+const TRANSITION_DURATION = 600 // ms
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 function getInitialTheme(): Theme {

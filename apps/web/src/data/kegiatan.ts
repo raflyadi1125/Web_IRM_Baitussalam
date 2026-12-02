@@ -1,9 +1,9 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { keDaftar, request } from "./absensi";
 
 /**
- * Data kegiatan bersama untuk DashboardAdmin dan KegiatanAdmin.
- * Ini hanya state di memori (bukan database/backend), jadi data kembali
- * ke DATA_AWAL saat halaman di-refresh.
+ * Data kegiatan dari backend (/api/v1/kegiatan), dipakai bersama oleh
+ * halaman admin, sekretaris, dan dashboard.
  *
  * Simpan sebagai: src/data/kegiatan.ts
  */
@@ -30,15 +30,71 @@ export const DAFTAR_STATUS: StatusKegiatan[] = [
   "Dibatalkan",
 ];
 
-const DATA_AWAL: Kegiatan[] = [
-  { id: 1, nama: "Rapat Evaluasi Bulanan", tanggal: "2026-11-10", waktu: "19:30", lokasi: "Aula Utama", penanggungJawab: "Budi Santoso", deskripsi: "Evaluasi program kerja bulan Oktober dan perencanaan bulan berikutnya.", status: "Akan Datang" },
-  { id: 2, nama: "Bakti Sosial Lingkungan", tanggal: "2026-11-15", waktu: "07:00", lokasi: "Taman Kota", penanggungJawab: "Rizky Pratama", deskripsi: "Kegiatan bersih-bersih taman kota bersama warga sekitar.", status: "Akan Datang" },
-  { id: 3, nama: "Pelatihan Kepemimpinan", tanggal: "2026-11-06", waktu: "09:00", lokasi: "Ruang Serbaguna", penanggungJawab: "Ahmad Fauzi", deskripsi: "Pelatihan dasar kepemimpinan untuk anggota baru.", status: "Berlangsung" },
-  { id: 4, nama: "Seminar Literasi Digital", tanggal: "2026-10-20", waktu: "13:00", lokasi: "Gedung A Lt. 2", penanggungJawab: "Siti Nurhaliza", deskripsi: "Seminar tentang keamanan dan etika bermedia digital.", status: "Selesai" },
-  { id: 5, nama: "Turnamen Futsal Antar Anggota", tanggal: "2026-10-05", waktu: "15:00", lokasi: "Lapangan Futsal", penanggungJawab: "Dimas Saputra", deskripsi: "Turnamen persahabatan antar anggota.", status: "Dibatalkan" },
-];
+// Ubah ke "PUT" jika router backend memakai PUT untuk ubah kegiatan
+const METODE_UBAH = "PATCH";
 
-let state: Kegiatan[] = DATA_AWAL;
+const KE_BACKEND: Record<StatusKegiatan, string> = {
+  "Akan Datang": "DIJADWALKAN",
+  Berlangsung: "BERLANGSUNG",
+  Selesai: "SELESAI",
+  Dibatalkan: "DIBATALKAN",
+};
+
+const DARI_BACKEND: Record<string, StatusKegiatan> = {
+  DRAFT: "Akan Datang",
+  DIJADWALKAN: "Akan Datang",
+  BERLANGSUNG: "Berlangsung",
+  SELESAI: "Selesai",
+  DIBATALKAN: "Dibatalkan",
+};
+
+interface Row {
+  id: number;
+  judul: string;
+  deskripsi?: string | null;
+  lokasi?: string | null;
+  tanggalMulai: string;
+  status: string;
+}
+
+const dua = (n: number) => String(n).padStart(2, "0");
+
+/** Backend -> frontend. Penanggung jawab disimpan sebagai baris "PJ: nama" di awal deskripsi. */
+function dariRow(r: Row): Kegiatan {
+  const d = new Date(r.tanggalMulai);
+  const mentah = r.deskripsi ?? "";
+  const m = mentah.match(/^PJ: ([^\n]*)\n?/);
+  return {
+    id: r.id,
+    nama: r.judul,
+    tanggal: `${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}`,
+    waktu: `${dua(d.getHours())}:${dua(d.getMinutes())}`,
+    lokasi: r.lokasi ?? "",
+    penanggungJawab: m ? m[1] : "",
+    deskripsi: m ? mentah.slice(m[0].length) : mentah,
+    status: DARI_BACKEND[r.status] ?? "Akan Datang",
+  };
+}
+
+/** Frontend -> body request backend. */
+function keBody(k: KegiatanInput) {
+  const deskripsi = [k.penanggungJawab ? `PJ: ${k.penanggungJawab}` : "", k.deskripsi]
+    .filter(Boolean)
+    .join("\n");
+  return {
+    judul: k.nama,
+    deskripsi,
+    lokasi: k.lokasi,
+    tanggalMulai: new Date(`${k.tanggal}T${k.waktu || "00:00"}:00`).toISOString(),
+    status: KE_BACKEND[k.status],
+  };
+}
+
+/* ---------- Store ---------- */
+
+let state: Kegiatan[] = [];
+let dimuat = false;
+let sedangMuat: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function commit(next: Kegiatan[]) {
@@ -55,23 +111,41 @@ function subscribe(listener: () => void) {
 
 const getSnapshot = () => state;
 
-/** Hook: seluruh kegiatan. Otomatis ter-update di semua halaman yang memakainya. */
-export function useKegiatan(): Kegiatan[] {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+async function muat() {
+  const rows = keDaftar<Row>(await request<unknown>("/kegiatan?limit=100"));
+  commit(rows.map(dariRow));
+  dimuat = true;
 }
 
-/** Aksi tambah / ubah / hapus. */
+/** Aksi ke backend. Semuanya async: tangkap error dengan try/catch di pemanggil. */
 export const kegiatan = {
-  add(input: KegiatanInput): Kegiatan {
-    const id = state.length ? Math.max(...state.map((k) => k.id)) + 1 : 1;
-    const baru: Kegiatan = { id, ...input };
-    commit([...state, baru]);
-    return baru;
+  refresh(): Promise<void> {
+    if (!sedangMuat) {
+      sedangMuat = muat().finally(() => {
+        sedangMuat = null;
+      });
+    }
+    return sedangMuat;
   },
-  update(id: number, input: KegiatanInput) {
-    commit(state.map((k) => (k.id === id ? { ...k, ...input } : k)));
+  async add(input: KegiatanInput): Promise<void> {
+    await request("/kegiatan", { method: "POST", body: JSON.stringify(keBody(input)) });
+    await muat();
   },
-  remove(id: number) {
-    commit(state.filter((k) => k.id !== id));
+  async update(id: number, input: KegiatanInput): Promise<void> {
+    await request(`/kegiatan/${id}`, { method: METODE_UBAH, body: JSON.stringify(keBody(input)) });
+    await muat();
+  },
+  async remove(id: number): Promise<void> {
+    await request(`/kegiatan/${id}`, { method: "DELETE" });
+    await muat();
   },
 };
+
+/** Hook: seluruh kegiatan. Memuat dari backend saat pertama dipakai. */
+export function useKegiatan(): Kegiatan[] {
+  const data = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  useEffect(() => {
+    if (!dimuat) void kegiatan.refresh().catch((err) => console.warn("Gagal memuat kegiatan:", err));
+  }, []);
+  return data;
+}

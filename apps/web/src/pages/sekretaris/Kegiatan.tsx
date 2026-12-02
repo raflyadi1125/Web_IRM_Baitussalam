@@ -1,7 +1,8 @@
 import { type FormEvent, useMemo, useState } from "react";
-import { Search, Plus, Save, Pencil, Trash2 } from "lucide-react";
+import { Search, Plus, Save, Pencil, Trash2, ClipboardCheck } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
+import AbsensiPanel from "../../components/absensi/AbsensiPanel";
 import {
   DAFTAR_STATUS,
   kegiatan,
@@ -30,13 +31,15 @@ const formKosong: KegiatanInput = {
 };
 
 export default function KegiatanSekretaris() {
-  // Data diambil dari kegiatan.ts (sama persis dengan halaman admin)
+  // Data diambil dari backend lewat kegiatan.ts (sama dengan halaman admin)
   const data = useKegiatan();
 
   const [form, setForm] = useState<KegiatanInput>(formKosong);
   const [editId, setEditId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [absensiTarget, setAbsensiTarget] = useState<Kegiatan | null>(null);
   const [error, setError] = useState("");
+  const [menyimpan, setMenyimpan] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"Semua" | StatusKegiatan>("Semua");
   const { theme } = useTheme();
@@ -61,7 +64,7 @@ export default function KegiatanSekretaris() {
     setError("");
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!form.nama.trim()) return setError("Judul kegiatan wajib diisi.");
     if (!form.tanggal) return setError("Tanggal wajib diisi.");
@@ -76,12 +79,17 @@ export default function KegiatanSekretaris() {
       deskripsi: form.deskripsi.trim(),
     };
 
-    if (editId !== null) {
-      kegiatan.update(editId, payload);
-    } else {
-      kegiatan.add(payload);
+    setMenyimpan(true);
+    setError("");
+    try {
+      if (editId !== null) await kegiatan.update(editId, payload);
+      else await kegiatan.add(payload);
+      tutupForm();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menyimpan kegiatan.");
+    } finally {
+      setMenyimpan(false);
     }
-    tutupForm();
   };
 
   const handleEdit = (k: Kegiatan) => {
@@ -93,10 +101,14 @@ export default function KegiatanSekretaris() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleDelete = (id: number) => {
+  const handleDelete = async (id: number) => {
     if (!window.confirm("Hapus kegiatan ini?")) return;
-    kegiatan.remove(id);
-    if (editId === id) tutupForm();
+    try {
+      await kegiatan.remove(id);
+      if (editId === id) tutupForm();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Gagal menghapus kegiatan.");
+    }
   };
 
   // Token warna sesuai tema (sama dengan dashboard admin)
@@ -287,10 +299,11 @@ export default function KegiatanSekretaris() {
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
-              className={`inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-semibold transition-colors ${c.btnPrimary}`}
+              disabled={menyimpan}
+              className={`inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${c.btnPrimary}`}
             >
               <Save className="h-4 w-4" />
-              {editId !== null ? "Simpan Perubahan" : "Simpan"}
+              {menyimpan ? "Menyimpan..." : editId !== null ? "Simpan Perubahan" : "Simpan"}
             </button>
             <button
               type="button"
@@ -378,6 +391,14 @@ export default function KegiatanSekretaris() {
                     <td className="whitespace-nowrap px-5 py-4 text-right">
                       <button
                         type="button"
+                        onClick={() => setAbsensiTarget(k)}
+                        aria-label={`Absensi ${k.nama}`}
+                        className={`mr-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${c.actEdit}`}
+                      >
+                        <ClipboardCheck className="h-3.5 w-3.5" /> Absensi
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleEdit(k)}
                         aria-label={`Edit ${k.nama}`}
                         className={`mr-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${c.actEdit}`}
@@ -400,6 +421,11 @@ export default function KegiatanSekretaris() {
           </table>
         </div>
       </section>
+
+      {/* Panel absensi (manual + QR) */}
+      {absensiTarget && (
+        <AbsensiPanel kegiatan={absensiTarget} onClose={() => setAbsensiTarget(null)} />
+      )}
     </div>
   );
 }
