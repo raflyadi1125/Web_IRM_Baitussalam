@@ -3,75 +3,29 @@ import { Search, Plus, Send, Save, Pencil, Trash2, CalendarDays, Star } from "lu
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
 
-type Kategori = "Umum" | "Kegiatan" | "Keuangan";
-
-interface Pengumuman {
-  id: number;
-  judul: string;
-  kategori: Kategori;
-  tanggal: string; // ISO date
-  isi: string;
-  penting: boolean;
-}
-
-// TODO: ganti dengan data dari API
-const dataAwal: Pengumuman[] = [
-  {
-    id: 1,
-    judul: "Jadwal Rapat Bulan November",
-    kategori: "Kegiatan",
-    tanggal: "2026-11-05",
-    isi: "Rapat bulanan akan dilaksanakan pada 12 November 2026 pukul 19:00 WIB di Aula Utama. Seluruh anggota diharapkan hadir tepat waktu.",
-    penting: true,
-  },
-  {
-    id: 2,
-    judul: "Pembayaran Iuran Anggota",
-    kategori: "Keuangan",
-    tanggal: "2026-11-02",
-    isi: "Iuran bulan November dapat dibayarkan kepada bendahara paling lambat tanggal 15 November 2026.",
-    penting: false,
-  },
-  {
-    id: 3,
-    judul: "Pembaruan Tata Tertib Organisasi",
-    kategori: "Umum",
-    tanggal: "2026-10-28",
-    isi: "Tata tertib organisasi telah diperbarui. Dokumen lengkap tersedia di sekretariat.",
-    penting: false,
-  },
-];
-
-const KATEGORI: Kategori[] = ["Umum", "Kegiatan", "Keuangan"];
+import { pengumumanStore, usePengumuman, type Pengumuman as DataPengumuman } from "../../data/pengumuman";
 
 const formatTanggal = (iso: string) =>
-  new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+  new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
-const hariIni = () => new Date().toISOString().slice(0, 10);
-
-const formKosong = { judul: "", kategori: "Umum" as Kategori, isi: "", penting: false };
+const formKosong = { judul: "", isi: "", penting: false };
 
 export default function Pengumuman() {
-  const [data, setData] = useState<Pengumuman[]>(dataAwal);
+  const data = usePengumuman();
   const [form, setForm] = useState(formKosong);
   const [editId, setEditId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"Semua" | Kategori>("Semua");
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
   const hasil = useMemo(
     () =>
       data
-        .filter(
-          (p) =>
-            (filter === "Semua" || p.kategori === filter) &&
-            p.judul.toLowerCase().includes(search.toLowerCase())
-        )
+        .filter((p) => p.judul.toLowerCase().includes(search.toLowerCase()))
         .sort((a, b) => Number(b.penting) - Number(a.penting) || b.tanggal.localeCompare(a.tanggal)),
-    [data, search, filter]
+    [data, search]
   );
 
   const tutupForm = () => {
@@ -81,36 +35,38 @@ export default function Pengumuman() {
     setError("");
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form.judul.trim()) return setError("Judul wajib diisi.");
+    if (form.judul.trim().length < 3) return setError("Judul minimal 3 karakter.");
     if (!form.isi.trim()) return setError("Isi pengumuman wajib diisi.");
 
     const payload = { ...form, judul: form.judul.trim(), isi: form.isi.trim() };
 
-    if (editId !== null) {
-      // TODO: panggil API update
-      setData((prev) => prev.map((p) => (p.id === editId ? { ...p, ...payload } : p)));
-    } else {
-      // TODO: panggil API create, pakai id dari server
-      setData((prev) => [...prev, { id: Date.now(), tanggal: hariIni(), ...payload }]);
+    try {
+      if (editId !== null) await pengumumanStore.update(editId, payload);
+      else await pengumumanStore.add(payload);
+      tutupForm();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menyimpan.");
     }
-    tutupForm();
   };
 
-  const handleEdit = (p: Pengumuman) => {
+  const handleEdit = (p: DataPengumuman) => {
     setEditId(p.id);
-    setForm({ judul: p.judul, kategori: p.kategori, isi: p.isi, penting: p.penting });
+    setForm({ judul: p.judul, isi: p.isi, penting: p.penting });
     setShowForm(true);
     setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleDelete = (id: number) => {
+  const handleDelete = async (id: number) => {
     if (!window.confirm("Hapus pengumuman ini?")) return;
-    // TODO: panggil API hapus
-    setData((prev) => prev.filter((p) => p.id !== id));
-    if (editId === id) tutupForm();
+    try {
+      await pengumumanStore.remove(id);
+      if (editId === id) tutupForm();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Gagal menghapus.");
+    }
   };
 
   // Token warna sesuai tema (sama dengan dashboard admin)
@@ -122,19 +78,10 @@ export default function Pengumuman() {
         muted: "text-white/45",
         input:
           "border-white/10 bg-white/[0.04] text-white placeholder:text-white/40 focus:border-lime-300/50 focus:ring-lime-300/30 [color-scheme:dark]",
-        option: "bg-[#121a0e] text-white",
-        segment: "border-white/10 bg-white/[0.04]",
-        segActive: "bg-lime-300 text-[#10150c]",
-        segIdle: "text-white/60 hover:text-white",
         btnPrimary: "bg-lime-300 text-[#10150c] hover:bg-lime-200",
         btnGhost: "border-white/15 bg-white/[0.06] text-white hover:border-lime-300/40 hover:text-lime-300",
         fieldError: "text-red-300",
         checkbox: "accent-lime-300",
-        kategori: {
-          Umum: "bg-white/[0.08] text-white/70",
-          Kegiatan: "bg-sky-300/15 text-sky-300",
-          Keuangan: "bg-amber-300/15 text-amber-300",
-        } as Record<Kategori, string>,
         penting: "bg-rose-400/15 text-rose-300",
         pentingBorder: "border-l-rose-400",
         actEdit: "text-lime-300 hover:bg-lime-300/10",
@@ -147,19 +94,10 @@ export default function Pengumuman() {
         muted: "text-slate-400",
         input:
           "border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-lime-500 focus:ring-lime-300/50",
-        option: "bg-white text-slate-900",
-        segment: "border-slate-200 bg-slate-50",
-        segActive: "bg-lime-400 text-[#10150c]",
-        segIdle: "text-slate-500 hover:text-slate-800",
         btnPrimary: "bg-lime-400 text-[#10150c] hover:bg-lime-300",
         btnGhost: "border-slate-200 bg-white text-slate-700 hover:border-lime-500 hover:text-lime-700",
         fieldError: "text-red-700",
         checkbox: "accent-lime-600",
-        kategori: {
-          Umum: "bg-slate-100 text-slate-600",
-          Kegiatan: "bg-sky-100 text-sky-700",
-          Keuangan: "bg-amber-100 text-amber-700",
-        } as Record<Kategori, string>,
         penting: "bg-red-100 text-red-700",
         pentingBorder: "border-l-red-400",
         actEdit: "text-lime-700 hover:bg-lime-50",
@@ -204,7 +142,7 @@ export default function Pengumuman() {
             {editId !== null ? "Edit Pengumuman" : "Buat Pengumuman"}
           </h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="md:col-span-2">
+            <div className="md:col-span-3">
               <label htmlFor="pg-judul" className={labelClass}>
                 Judul
               </label>
@@ -214,23 +152,6 @@ export default function Pengumuman() {
                 onChange={(e) => setForm({ ...form, judul: e.target.value })}
                 className={inputClass}
               />
-            </div>
-            <div>
-              <label htmlFor="pg-kategori" className={labelClass}>
-                Kategori
-              </label>
-              <select
-                id="pg-kategori"
-                value={form.kategori}
-                onChange={(e) => setForm({ ...form, kategori: e.target.value as Kategori })}
-                className={inputClass}
-              >
-                {KATEGORI.map((k) => (
-                  <option key={k} className={c.option}>
-                    {k}
-                  </option>
-                ))}
-              </select>
             </div>
             <div className="md:col-span-3">
               <label htmlFor="pg-isi" className={labelClass}>
@@ -292,20 +213,6 @@ export default function Pengumuman() {
             className={`${inputClass} pl-11`}
           />
         </div>
-        <div className={`flex flex-wrap rounded-full border p-1 ${c.segment}`}>
-          {(["Semua", ...KATEGORI] as const).map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => setFilter(opt)}
-              className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                filter === opt ? c.segActive : c.segIdle
-              }`}
-            >
-              {opt}
-            </button>
-          ))}
-        </div>
       </section>
 
       {/* Daftar pengumuman */}
@@ -321,9 +228,6 @@ export default function Pengumuman() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${c.kategori[p.kategori]}`}>
-                      {p.kategori}
-                    </span>
                     {p.penting && (
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${c.penting}`}

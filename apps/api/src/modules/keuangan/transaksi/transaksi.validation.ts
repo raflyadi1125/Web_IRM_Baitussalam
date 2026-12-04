@@ -1,19 +1,19 @@
 import { z } from 'zod';
 
-const tipe = z.enum(['PEMASUKAN', 'PENGELUARAN']);
+const jenis = z.enum(['PEMASUKAN', 'PENGELUARAN']);
 
 export const createTransaksiSchema = z.object({
   kategoriId: z.coerce.number().int().positive(),
   kegiatanId: z.coerce.number().int().positive().optional(),
-  tipe,
+  jenis,
   jumlah: z.coerce.number().positive(),
   tanggal: z.coerce.date(),
-  keterangan: z.string().optional(),
+  keterangan: z.string().trim().min(1, 'Keterangan wajib diisi'),
 });
 export const updateTransaksiSchema = createTransaksiSchema.partial();
 
 export const listTransaksiQuery = z.object({
-  tipe: tipe.optional(),
+  jenis: jenis.optional(),
   kategoriId: z.coerce.number().int().positive().optional(),
   kegiatanId: z.coerce.number().int().positive().optional(),
   dari: z.coerce.date().optional(),

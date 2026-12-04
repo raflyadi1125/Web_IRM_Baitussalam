@@ -58,16 +58,6 @@ const FORM_KOSONG: PengurusForm = {
   status: "Aktif",
 };
 
-const DATA_AWAL: Pengurus[] = [
-  { id: 1, nama: "Ahmad Fauzi", jabatan: "Ketua", email: "ahmad.fauzi@mail.com", noHp: "081234567801", periode: "2025/2026", status: "Aktif" },
-  { id: 2, nama: "Siti Nurhaliza", jabatan: "Wakil Ketua", email: "siti.nur@mail.com", noHp: "081234567802", periode: "2025/2026", status: "Aktif" },
-  { id: 3, nama: "Budi Santoso", jabatan: "Sekretaris", email: "budi.s@mail.com", noHp: "081234567803", periode: "2025/2026", status: "Aktif" },
-  { id: 4, nama: "Dewi Lestari", jabatan: "Bendahara", email: "dewi.l@mail.com", noHp: "081234567804", periode: "2025/2026", status: "Aktif" },
-  { id: 5, nama: "Rizky Pratama", jabatan: "Koordinator Seksi", email: "rizky.p@mail.com", noHp: "081234567805", periode: "2025/2026", status: "Aktif" },
-  { id: 6, nama: "Anisa Rahma", jabatan: "Anggota Seksi", email: "anisa.r@mail.com", noHp: "081234567806", periode: "2024/2025", status: "Nonaktif" },
-  { id: 7, nama: "Dimas Saputra", jabatan: "Anggota Seksi", email: "dimas.s@mail.com", noHp: "081234567807", periode: "2025/2026", status: "Aktif" },
-];
-
 // ===================== Helpers =====================
 const BADGE_JABATAN_DARK: Record<Jabatan, string> = {
   Ketua: "bg-purple-400/15 text-purple-300",
@@ -97,7 +87,7 @@ const inisial = (nama: string): string =>
 
 // ===================== Component =====================
 export default function DataPengurus() {
-  const [data, setData] = useState<Pengurus[]>(DATA_AWAL);
+  const [data, setData] = useState<Pengurus[]>([]);
   const [search, setSearch] = useState<string>("");
   const [filterJabatan, setFilterJabatan] = useState<Jabatan | "Semua">("Semua");
   const [filterStatus, setFilterStatus] = useState<Status | "Semua">("Semua");

@@ -23,9 +23,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'d03dec81e5228099e6dff1d901e9f757d6edd5c8916aca414e65c22423822e95'>;
+  StorageHashBase<'626eb38a4a3da6475c911bcf03b3604a1abdc2fa83a9f5e39b5c40584a35c669'>;
 export type ExecutionHash =
-  ExecutionHashBase<'37261ddff6224d87ed936997b6f50e78638f7cc1efe6e04c1fd2e09cc1b7d37d'>;
+  ExecutionHashBase<'6e3d16c36ebaf4abc5a132d532552a68c004e31d8fcc50d6b214cf16b6d081ce'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -493,6 +493,20 @@ export namespace Models {
       | 'surat'
       | 'transaksi';
   };
+  export type public_Laporan = {
+    createdAt: FieldOutputTypes['public']['Laporan']['createdAt'];
+    dibuatOlehId: FieldOutputTypes['public']['Laporan']['dibuatOlehId'];
+    final: FieldOutputTypes['public']['Laporan']['final'];
+    id: FieldOutputTypes['public']['Laporan']['id'];
+    judul: FieldOutputTypes['public']['Laporan']['judul'];
+    kegiatan: FieldOutputTypes['public']['Laporan']['kegiatan'];
+    peserta: FieldOutputTypes['public']['Laporan']['peserta'];
+    ringkasan: FieldOutputTypes['public']['Laporan']['ringkasan'];
+    tanggal: FieldOutputTypes['public']['Laporan']['tanggal'];
+    updatedAt: FieldOutputTypes['public']['Laporan']['updatedAt'];
+    dibuatOleh: public_User;
+    readonly [RelationKeys]?: 'dibuatOleh';
+  };
   export type public_LogAktivitas = {
     aksi: FieldOutputTypes['public']['LogAktivitas']['aksi'];
     createdAt: FieldOutputTypes['public']['LogAktivitas']['createdAt'];
@@ -619,6 +633,7 @@ export namespace Models {
     feedback: public_Feedback[];
     iuran: public_Iuran[];
     kegiatanDibuat: public_Kegiatan[];
+    laporanDibuat: public_Laporan[];
     logAktivitas: public_LogAktivitas[];
     notulenDibuat: public_Notulen[];
     panitia: public_PanitiaKegiatan[];
@@ -633,6 +648,7 @@ export namespace Models {
       | 'feedback'
       | 'iuran'
       | 'kegiatanDibuat'
+      | 'laporanDibuat'
       | 'logAktivitas'
       | 'notulenDibuat'
       | 'panitia'
@@ -651,6 +667,7 @@ export declare const models: {
     Iuran: Models.public_Iuran;
     KategoriKeuangan: Models.public_KategoriKeuangan;
     Kegiatan: Models.public_Kegiatan;
+    Laporan: Models.public_Laporan;
     LogAktivitas: Models.public_LogAktivitas;
     Notulen: Models.public_Notulen;
     PanitiaKegiatan: Models.public_PanitiaKegiatan;
@@ -1198,6 +1215,103 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Kegiatan';
+                    readonly columns: readonly ['dibuatOlehId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly Laporan: {
+              columns: {
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly many: false;
+                };
+                readonly dibuatOlehId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly final: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly judul: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly kegiatan: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly peserta: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly ringkasan: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly tanggal: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updatedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'Laporan_dibuatOlehId_idx_b836c0f8';
+                  readonly prefix: 'Laporan_dibuatOlehId_idx';
+                  readonly columns: readonly ['dibuatOlehId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Laporan';
                     readonly columns: readonly ['dibuatOlehId'];
                   };
                   readonly target: {
@@ -2222,6 +2336,7 @@ type ContractBase = Omit<
       readonly model: 'KategoriKeuangan';
     };
     readonly Kegiatan: { readonly namespace: 'public' & NamespaceId; readonly model: 'Kegiatan' };
+    readonly Laporan: { readonly namespace: 'public' & NamespaceId; readonly model: 'Laporan' };
     readonly LogAktivitas: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'LogAktivitas';
@@ -2728,6 +2843,83 @@ type ContractBase = Omit<
                 readonly status: { readonly column: 'status' };
                 readonly tanggalMulai: { readonly column: 'tanggalMulai' };
                 readonly tanggalSelesai: { readonly column: 'tanggalSelesai' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly Laporan: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+              readonly dibuatOlehId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly final: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly judul: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly kegiatan: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly peserta: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly ringkasan: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly tanggal: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-temporal@1';
+                };
+              };
+            };
+            readonly relations: {
+              readonly dibuatOleh: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['dibuatOlehId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'Laporan';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly dibuatOlehId: { readonly column: 'dibuatOlehId' };
+                readonly final: { readonly column: 'final' };
+                readonly id: { readonly column: 'id' };
+                readonly judul: { readonly column: 'judul' };
+                readonly kegiatan: { readonly column: 'kegiatan' };
+                readonly peserta: { readonly column: 'peserta' };
+                readonly ringkasan: { readonly column: 'ringkasan' };
+                readonly tanggal: { readonly column: 'tanggal' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
@@ -3509,6 +3701,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['dibuatOlehId'];
                 };
               };
+              readonly laporanDibuat: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Laporan';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['dibuatOlehId'];
+                };
+              };
               readonly logAktivitas: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -3832,6 +4035,15 @@ type ContractBase = Omit<
           readonly onUpdate: { readonly id: 'instantNow'; readonly kind: 'generator' };
           readonly ref: {
             readonly entry: 'Kegiatan';
+            readonly field: 'updatedAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'instantNow'; readonly kind: 'generator' };
+          readonly onUpdate: { readonly id: 'instantNow'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'Laporan';
             readonly field: 'updatedAt';
             readonly namespace: 'public';
           };

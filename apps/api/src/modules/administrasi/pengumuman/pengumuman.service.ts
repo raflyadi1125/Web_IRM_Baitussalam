@@ -5,28 +5,40 @@ import { buildMeta, getPagination } from '../../../shared/utils/pagination';
 export interface PengumumanInput {
   judul: string;
   isi: string;
+  penting?: boolean;
 }
-
-const include = { createdBy: { select: { id: true, nama: true } } };
 
 export const list = async (query: unknown) => {
   const { page, limit, skip } = getPagination(query);
-  const [items, total] = await db.$transaction([
-    db.pengumuman.findMany({ skip, take: limit, orderBy: { createdAt: 'desc' }, include }),
-    db.pengumuman.count(),
+  const [items, { total }] = await Promise.all([
+    db.orm.public.Pengumuman.include('dibuatOleh', (u) => u.select('id', 'nama'))
+      .orderBy((p) => p.createdAt.desc())
+      .limit(limit)
+      .offset(skip)
+      .all(),
+    db.orm.public.Pengumuman.aggregate((agg) => ({ total: agg.count() })),
   ]);
   return { items, meta: buildMeta(page, limit, total) };
 };
 
 export const getById = async (id: number) => {
-  const item = await db.pengumuman.findUnique({ where: { id }, include });
+  const item = await db.orm.public.Pengumuman.where({ id })
+    .include('dibuatOleh', (u) => u.select('id', 'nama'))
+    .first();
   if (!item) throw new AppError('Pengumuman tidak ditemukan', 404);
   return item;
 };
 
 export const create = (input: PengumumanInput, userId: number) =>
-  db.pengumuman.create({ data: { ...input, createdById: userId }, include });
-export const update = (id: number, input: Partial<PengumumanInput>) => db.pengumuman.update({ where: { id }, data: input, include });
+  db.orm.public.Pengumuman.create({ ...input, dibuatOlehId: userId });
+
+export const update = async (id: number, input: Partial<PengumumanInput>) => {
+  const item = await db.orm.public.Pengumuman.where({ id }).update(input);
+  if (!item) throw new AppError('Pengumuman tidak ditemukan', 404);
+  return item;
+};
+
 export const remove = async (id: number) => {
-  await db.pengumuman.delete({ where: { id } });
+  const item = await db.orm.public.Pengumuman.where({ id }).delete();
+  if (!item) throw new AppError('Pengumuman tidak ditemukan', 404);
 };

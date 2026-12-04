@@ -20,7 +20,7 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
 
 export const ROLE_PAGES: Record<AppRole, readonly NavKey[]> = {
   admin: ['dashboard', 'anggota', 'pengurus', 'kegiatan', 'pengumuman', 'keuangan', 'laporan'],
-  sekretaris: ['dashboard', 'kegiatan', 'pengumuman', 'laporan'],
+  sekretaris: ['dashboard', 'anggota', 'pengurus', 'kegiatan', 'pengumuman', 'laporan'],
   bendahara: ['dashboard', 'keuangan', 'laporan'],
   anggota: ['dashboard', 'kegiatan', 'pengumuman'],
 }

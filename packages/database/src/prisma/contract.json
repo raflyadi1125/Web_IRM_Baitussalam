@@ -24,6 +24,10 @@
       "model": "Kegiatan",
       "namespace": "public"
     },
+    "Laporan": {
+      "model": "Laporan",
+      "namespace": "public"
+    },
     "LogAktivitas": {
       "model": "LogAktivitas",
       "namespace": "public"
@@ -1080,6 +1084,134 @@
               },
               "namespaceId": "public",
               "table": "Kegiatan"
+            }
+          },
+          "Laporan": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "dibuatOlehId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "final": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "judul": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "kegiatan": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "peserta": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "ringkasan": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "tanggal": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "dibuatOleh": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "dibuatOlehId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "dibuatOlehId": {
+                  "column": "dibuatOlehId"
+                },
+                "final": {
+                  "column": "final"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "judul": {
+                  "column": "judul"
+                },
+                "kegiatan": {
+                  "column": "kegiatan"
+                },
+                "peserta": {
+                  "column": "peserta"
+                },
+                "ringkasan": {
+                  "column": "ringkasan"
+                },
+                "tanggal": {
+                  "column": "tanggal"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "Laporan"
             }
           },
           "LogAktivitas": {
@@ -2316,6 +2448,21 @@
                   "namespace": "public"
                 }
               },
+              "laporanDibuat": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "dibuatOlehId"
+                  ]
+                },
+                "to": {
+                  "model": "Laporan",
+                  "namespace": "public"
+                }
+              },
               "logAktivitas": {
                 "cardinality": "1:N",
                 "on": {
@@ -3214,6 +3361,109 @@
                   ]
                 }
               ]
+            },
+            "Laporan": {
+              "columns": {
+                "createdAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "dibuatOlehId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "final": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "judul": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "kegiatan": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "peserta": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "ringkasan": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "tanggal": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "Laporan_dibuatOlehId_idx_b836c0f8"
+                  },
+                  "source": {
+                    "columns": [
+                      "dibuatOlehId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Laporan"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "dibuatOlehId"
+                  ],
+                  "name": "Laporan_dibuatOlehId_idx_b836c0f8",
+                  "prefix": "Laporan_dibuatOlehId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
             },
             "LogAktivitas": {
               "columns": {
@@ -4513,10 +4763,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "d03dec81e5228099e6dff1d901e9f757d6edd5c8916aca414e65c22423822e95"
+    "storageHash": "626eb38a4a3da6475c911bcf03b3604a1abdc2fa83a9f5e39b5c40584a35c669"
   },
   "execution": {
-    "executionHash": "37261ddff6224d87ed936997b6f50e78638f7cc1efe6e04c1fd2e09cc1b7d37d",
+    "executionHash": "6e3d16c36ebaf4abc5a132d532552a68c004e31d8fcc50d6b214cf16b6d081ce",
     "mutations": {
       "defaults": [
         {
@@ -4545,6 +4795,21 @@
           },
           "ref": {
             "entry": "Kegiatan",
+            "field": "updatedAt",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "instantNow",
+            "kind": "generator"
+          },
+          "onUpdate": {
+            "id": "instantNow",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "Laporan",
             "field": "updatedAt",
             "namespace": "public"
           }

@@ -11,32 +11,8 @@ import {
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
 import { useKegiatan, type StatusKegiatan } from "../../data/kegiatan";
-
-interface Pengumuman {
-  id: number;
-  judul: string;
-  tanggal: string;
-  kategori: string;
-}
-
-interface Laporan {
-  id: number;
-  judul: string;
-  tanggal: string;
-  status: "Draft" | "Final";
-}
-
-// TODO: ganti dengan data dari API
-const pengumuman: Pengumuman[] = [
-  { id: 1, judul: "Jadwal Rapat Bulan November", tanggal: "2026-11-05", kategori: "Kegiatan" },
-  { id: 2, judul: "Pembaruan Tata Tertib Organisasi", tanggal: "2026-10-28", kategori: "Umum" },
-  { id: 3, judul: "Pembayaran Iuran Anggota", tanggal: "2026-11-02", kategori: "Keuangan" },
-];
-
-const laporan: Laporan[] = [
-  { id: 1, judul: "Laporan Gotong Royong", tanggal: "2026-10-26", status: "Final" },
-  { id: 2, judul: "Laporan Pelatihan Kepemimpinan", tanggal: "2026-11-06", status: "Draft" },
-];
+import { usePengumuman } from "../../data/pengumuman";
+import { useLaporan, type Laporan } from "../../data/laporan";
 
 // "T00:00:00" supaya tanggal dibaca sebagai waktu lokal (bukan UTC)
 const formatTanggal = (iso: string) =>
@@ -167,6 +143,8 @@ export default function DashboardSekretaris() {
 
   // Data kegiatan diambil dari kegiatan.ts (sama persis dengan halaman Kegiatan)
   const semuaKegiatan = useKegiatan();
+  const pengumuman = usePengumuman();
+  const laporan = useLaporan();
 
   const stats = useMemo(
     () => [
@@ -183,7 +161,7 @@ export default function DashboardSekretaris() {
         icon: FileText,
       },
     ],
-    [semuaKegiatan]
+    [semuaKegiatan, pengumuman, laporan]
   );
 
   const mendatang = useMemo(
@@ -195,11 +173,11 @@ export default function DashboardSekretaris() {
   );
   const pengumumanTerbaru = useMemo(
     () => [...pengumuman].sort((a, b) => b.tanggal.localeCompare(a.tanggal)).slice(0, 5),
-    []
+    [pengumuman]
   );
   const laporanTerbaru = useMemo(
     () => [...laporan].sort((a, b) => b.tanggal.localeCompare(a.tanggal)).slice(0, 5),
-    []
+    [laporan]
   );
 
   return (
@@ -272,7 +250,7 @@ export default function DashboardSekretaris() {
                 <li key={p.id} className="py-3.5 first:pt-0 last:pb-0">
                   <p className={`font-medium ${c.title}`}>{p.judul}</p>
                   <p className={`mt-1 text-xs ${c.muted}`}>
-                    {formatTanggal(p.tanggal)} • {p.kategori}
+                    {formatTanggal(p.tanggal)}{p.penting ? " • Penting" : ""}
                   </p>
                 </li>
               ))}

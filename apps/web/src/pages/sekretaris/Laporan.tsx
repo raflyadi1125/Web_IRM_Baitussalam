@@ -3,43 +3,10 @@ import { Search, Plus, Save, Pencil, Trash2, Eye, Printer, X } from "lucide-reac
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
 
-type Status = "Draft" | "Final";
-
-interface Laporan {
-  id: number;
-  judul: string;
-  kegiatan: string;
-  tanggal: string; // ISO date
-  peserta: number;
-  ringkasan: string;
-  status: Status;
-}
-
-// TODO: ganti dengan data dari API
-const dataAwal: Laporan[] = [
-  {
-    id: 1,
-    judul: "Laporan Gotong Royong",
-    kegiatan: "Gotong Royong",
-    tanggal: "2026-10-26",
-    peserta: 42,
-    ringkasan:
-      "Kegiatan berjalan lancar. Lingkungan sekretariat berhasil dibersihkan dan area parkir ditata ulang.",
-    status: "Final",
-  },
-  {
-    id: 2,
-    judul: "Laporan Pelatihan Kepemimpinan",
-    kegiatan: "Pelatihan Kepemimpinan",
-    tanggal: "2026-11-06",
-    peserta: 30,
-    ringkasan: "Pelatihan hari pertama membahas dasar komunikasi dan manajemen tim.",
-    status: "Draft",
-  },
-];
+import { laporanStore, useLaporan, type Laporan as DataLaporan, type StatusLaporan as Status } from "../../data/laporan";
 
 const formatTanggal = (iso: string) =>
-  new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+  new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
 const hariIni = () => new Date().toISOString().slice(0, 10);
 
@@ -53,14 +20,14 @@ const formKosong = {
 };
 
 export default function Laporan() {
-  const [data, setData] = useState<Laporan[]>(dataAwal);
+  const data = useLaporan();
   const [form, setForm] = useState(formKosong);
   const [editId, setEditId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"Semua" | Status>("Semua");
-  const [detail, setDetail] = useState<Laporan | null>(null);
+  const [detail, setDetail] = useState<DataLaporan | null>(null);
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
@@ -83,14 +50,14 @@ export default function Laporan() {
     setError("");
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const peserta = Number(form.peserta);
 
     if (!form.judul.trim()) return setError("Judul laporan wajib diisi.");
     if (!form.kegiatan.trim()) return setError("Nama kegiatan wajib diisi.");
     if (!form.tanggal) return setError("Tanggal wajib diisi.");
-    if (!Number.isFinite(peserta) || peserta < 0) return setError("Jumlah peserta tidak valid.");
+    if (!Number.isInteger(peserta) || peserta < 0) return setError("Jumlah peserta tidak valid.");
     if (!form.ringkasan.trim()) return setError("Ringkasan laporan wajib diisi.");
 
     const payload = {
@@ -101,17 +68,17 @@ export default function Laporan() {
       peserta,
     };
 
-    if (editId !== null) {
-      // TODO: panggil API update
-      setData((prev) => prev.map((l) => (l.id === editId ? { ...l, ...payload } : l)));
-    } else {
-      // TODO: panggil API create, pakai id dari server
-      setData((prev) => [...prev, { id: Date.now(), ...payload }]);
+    try {
+      if (editId !== null) await laporanStore.update(editId, payload);
+      else await laporanStore.add(payload);
+      setDetail(null);
+      tutupForm();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menyimpan.");
     }
-    tutupForm();
   };
 
-  const handleEdit = (l: Laporan) => {
+  const handleEdit = (l: DataLaporan) => {
     setEditId(l.id);
     setForm({
       judul: l.judul,
@@ -127,12 +94,15 @@ export default function Laporan() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleDelete = (id: number) => {
+  const handleDelete = async (id: number) => {
     if (!window.confirm("Hapus laporan ini?")) return;
-    // TODO: panggil API hapus
-    setData((prev) => prev.filter((l) => l.id !== id));
-    if (editId === id) tutupForm();
-    if (detail?.id === id) setDetail(null);
+    try {
+      await laporanStore.remove(id);
+      if (editId === id) tutupForm();
+      if (detail?.id === id) setDetail(null);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Gagal menghapus.");
+    }
   };
 
   // Token warna sesuai tema (sama dengan dashboard admin).

@@ -109,6 +109,7 @@ model User {
   iuran              Iuran[]
   feedback           Feedback[]
   logAktivitas       LogAktivitas[]
+  laporanDibuat      Laporan[]
 
   @@index([role, status])
 }
@@ -252,6 +253,21 @@ model Pengumuman {
   dibuatOleh User @relation(fields: [dibuatOlehId], references: [id])
 
   @@index([createdAt])
+}
+
+model Laporan {
+  id           Int      @id @default(autoincrement())
+  judul        String
+  kegiatan     String
+  tanggal      String // YYYY-MM-DD
+  peserta      Int
+  ringkasan    String
+  final        Boolean  @default(false)
+  dibuatOlehId Int
+  createdAt    DateTime @default(now())
+  updatedAt    temporal.updatedAt()
+ 
+  dibuatOleh User @relation(fields: [dibuatOlehId], references: [id])
 }
 
 // ----------------------------------------------------------------------------

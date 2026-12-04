@@ -14,7 +14,7 @@ import {
 // NOTE: sesuaikan path import ini dengan lokasi file halaman Anda
 import { useTheme } from "../../contexts/ThemeContext";
 
-/* ---------- Tipe & data contoh (ganti dengan data dari API) ---------- */
+/* ---------- Tipe (data nanti diambil dari API) ---------- */
 
 type Gender = "Putra" | "Putri";
 type Status = "Aktif" | "Nonaktif";
@@ -28,19 +28,6 @@ interface Anggota {
   bergabung: string; // format YYYY-MM-DD
   status: Status;
 }
-
-const DATA_AWAL: Anggota[] = [
-  { id: 1, nama: "Ahmad Rizky", gender: "Putra", noHp: "081234567801", alamat: "RT 02 / RW 05", bergabung: "2022-01-10", status: "Aktif" },
-  { id: 2, nama: "Siti Nurhaliza", gender: "Putri", noHp: "081234567802", alamat: "RT 01 / RW 05", bergabung: "2022-03-14", status: "Aktif" },
-  { id: 3, nama: "Muhammad Fadhil", gender: "Putra", noHp: "081234567803", alamat: "RT 03 / RW 04", bergabung: "2022-06-02", status: "Aktif" },
-  { id: 4, nama: "Aisyah Zahra", gender: "Putri", noHp: "081234567804", alamat: "RT 04 / RW 05", bergabung: "2023-01-21", status: "Aktif" },
-  { id: 5, nama: "Fauzan Alfarizi", gender: "Putra", noHp: "081234567805", alamat: "RT 02 / RW 03", bergabung: "2023-05-09", status: "Nonaktif" },
-  { id: 6, nama: "Nabila Putri", gender: "Putri", noHp: "081234567806", alamat: "RT 05 / RW 05", bergabung: "2023-08-30", status: "Aktif" },
-  { id: 7, nama: "Rafi Pratama", gender: "Putra", noHp: "081234567807", alamat: "RT 01 / RW 02", bergabung: "2024-02-17", status: "Aktif" },
-  { id: 8, nama: "Khairunnisa", gender: "Putri", noHp: "081234567808", alamat: "RT 03 / RW 05", bergabung: "2024-04-05", status: "Nonaktif" },
-  { id: 9, nama: "Hafidz Ramadhan", gender: "Putra", noHp: "081234567809", alamat: "RT 04 / RW 04", bergabung: "2024-09-12", status: "Aktif" },
-  { id: 10, nama: "Salsabila", gender: "Putri", noHp: "081234567810", alamat: "RT 02 / RW 05", bergabung: "2025-01-08", status: "Aktif" },
-];
 
 const PER_HALAMAN = 8;
 
@@ -70,8 +57,9 @@ const inisial = (nama: string) =>
 
 /* ---------- Halaman ---------- */
 
-const DataAnggota = (): ReactElement => {
-  const [daftar, setDaftar] = useState<Anggota[]>(DATA_AWAL);
+// bolehHapus = false dipakai di panel sekretaris
+const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElement => {
+  const [daftar, setDaftar] = useState<Anggota[]>([]);
   const [cari, setCari] = useState("");
   const [filterGender, setFilterGender] = useState<"Semua" | Gender>("Semua");
   const [filterStatus, setFilterStatus] = useState<"Semua" | Status>("Semua");
@@ -342,14 +330,16 @@ const DataAnggota = (): ReactElement => {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => hapus(a)}
-                        aria-label={`Hapus ${a.nama}`}
-                        className={`rounded-full p-2 transition-colors ${c.del}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {bolehHapus && (
+                        <button
+                          type="button"
+                          onClick={() => hapus(a)}
+                          aria-label={`Hapus ${a.nama}`}
+                          className={`rounded-full p-2 transition-colors ${c.del}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

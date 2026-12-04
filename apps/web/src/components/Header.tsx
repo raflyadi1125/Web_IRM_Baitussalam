@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
+import { useKegiatan } from "../data/kegiatan";
+import { usePengumuman } from "../data/pengumuman";
+import { canRoleAccessPage, getNavigationForRole } from "../routes/config";
+import type { AppRole } from "../routes/types";
+import type { NavKey } from "../types";
 import {
   Search,
   Bell,
@@ -44,29 +49,18 @@ interface HeaderProps {
   onLogout?: () => void;
 }
 
-const DEFAULT_NOTIFICATIONS: AdminNotification[] = [
-  {
-    id: 1,
-    title: "Pendaftaran anggota baru",
-    message: "3 calon anggota menunggu persetujuan.",
-    time: "5 menit lalu",
-    read: false,
-  },
-  {
-    id: 2,
-    title: "Kas masuk",
-    message: "Iuran bulanan dari Fatimah telah tercatat.",
-    time: "1 jam lalu",
-    read: false,
-  },
-  {
-    id: 3,
-    title: "Kegiatan besok",
-    message: "Kajian rutin ba'da Maghrib di masjid.",
-    time: "Kemarin",
-    read: true,
-  },
-];
+const formatTanggal = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+
+// ID notifikasi yang sudah dibaca disimpan per akun di browser ini
+const readIds = (key: string): string[] => {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+};
 
 // Foto profil disimpan oleh halaman Profil di localStorage
 const PHOTO_KEY = "profile_photo";
@@ -84,9 +78,18 @@ export default function Header({
   subtitle,
   badge,
   onOpenSidebar,
-  hijriDate = "17 Jumadil Awal 1448 H",
-  gregorianDate = "Jumat, 6 November 2026",
-  notifications: notificationsProp = DEFAULT_NOTIFICATIONS,
+  hijriDate = new Intl.DateTimeFormat("id-ID-u-ca-islamic-umalqura", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date()),
+  gregorianDate = new Intl.DateTimeFormat("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date()),
+  notifications: notificationsProp,
   user: userProp,
   onSearch,
   onNotificationClick,
@@ -97,7 +100,7 @@ export default function Header({
   onLogout,
 }: HeaderProps) {
   const [openMenu, setOpenMenu] = useState<"profile" | "notif" | null>(null);
-  const [notifications, setNotifications] = useState(notificationsProp);
+  const [query, setQuery] = useState("");
   const [profilePhoto, setProfilePhoto] = useState<string>(readProfilePhoto);
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -115,6 +118,78 @@ export default function Header({
     name: session?.name ?? "Pengguna",
     role: roleText,
     avatarUrl: profilePhoto || undefined,
+  };
+
+  const role = (session?.role ?? "anggota") as AppRole;
+  const pengumuman = usePengumuman();
+  const kegiatan = useKegiatan();
+  const keyBaca = `irm-baitussalam:notif-dibaca:${session?.email ?? ""}`;
+  const [dibaca, setDibaca] = useState<string[]>(() => readIds(keyBaca));
+
+  const tandaiDibaca = (ids: string[]) => {
+    const next = Array.from(new Set([...dibaca, ...ids]));
+    setDibaca(next);
+    try {
+      localStorage.setItem(keyBaca, JSON.stringify(next));
+    } catch {
+      // abaikan jika penyimpanan browser tidak tersedia
+    }
+  };
+
+  const halaman = (page: NavKey) =>
+    canRoleAccessPage(role, page) ? `/${role}/${page}` : undefined;
+
+  // Notifikasi dibuat dari kegiatan mendatang dan pengumuman terbaru
+  const dariData: AdminNotification[] = [
+    ...kegiatan
+      .filter((k) => k.status === "Akan Datang" || k.status === "Berlangsung")
+      .sort((a, b) => a.tanggal.localeCompare(b.tanggal))
+      .slice(0, 5)
+      .map((k) => ({
+        id: `kegiatan-${k.id}`,
+        title: k.nama,
+        message: [k.status, k.lokasi].filter(Boolean).join(" • "),
+        time: formatTanggal(k.tanggal),
+        href: halaman("kegiatan"),
+      })),
+    ...[...pengumuman]
+      .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id)
+      .slice(0, 5)
+      .map((p) => ({
+        id: `pengumuman-${p.id}`,
+        title: p.judul,
+        message: p.isi,
+        time: formatTanggal(p.tanggal),
+        href: halaman("pengumuman"),
+      })),
+  ];
+  const notifications = (notificationsProp ?? dariData).map((n) => ({
+    ...n,
+    read: n.read || dibaca.includes(String(n.id)),
+  }));
+
+  // Pencarian: menu, kegiatan, dan pengumuman yang boleh diakses role ini
+  const hasilCari = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const semua = [
+      ...getNavigationForRole(role).map((m) => ({
+        id: `menu-${m.key}`,
+        label: m.label,
+        jenis: "Menu",
+        page: m.key,
+      })),
+      ...kegiatan.map((k) => ({ id: `kegiatan-${k.id}`, label: k.nama, jenis: "Kegiatan", page: "kegiatan" as NavKey })),
+      ...pengumuman.map((p) => ({ id: `pengumuman-${p.id}`, label: p.judul, jenis: "Pengumuman", page: "pengumuman" as NavKey })),
+    ];
+    return semua
+      .filter((x) => canRoleAccessPage(role, x.page) && x.label.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [query, role, kegiatan, pengumuman]);
+
+  const bukaHasil = (page: NavKey) => {
+    setQuery("");
+    navigate(`/${role}/${page}`);
   };
 
   // Perbarui foto saat profil disimpan (tab ini) atau diubah dari tab lain
@@ -197,11 +272,6 @@ export default function Header({
     else navigate(`/${session?.role ?? "anggota"}/pengaturan`);
   };
 
-  // Sinkronkan jika data notifikasi dari luar berubah
-  useEffect(() => {
-    setNotifications(notificationsProp);
-  }, [notificationsProp]);
-
   // Tutup dropdown saat klik di luar atau tekan Escape
   useEffect(() => {
     if (!openMenu) return;
@@ -233,15 +303,14 @@ export default function Header({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleNotificationClick = (item: AdminNotification) => {
-    setNotifications((list) =>
-      list.map((n) => (n.id === item.id ? { ...n, read: true } : n))
-    );
+    tandaiDibaca([String(item.id)]);
     setOpenMenu(null);
-    onNotificationClick?.(item);
+    if (onNotificationClick) onNotificationClick(item);
+    else if (item.href) navigate(item.href);
   };
 
   const handleMarkAllRead = () => {
-    setNotifications((list) => list.map((n) => ({ ...n, read: true })));
+    tandaiDibaca(notifications.map((n) => String(n.id)));
     onMarkAllRead?.();
   };
 
@@ -299,10 +368,32 @@ export default function Header({
           />
           <input
             type="search"
-            placeholder="Cari kegiatan, anggota, atau kas..."
-            onChange={(e) => onSearch?.(e.target.value)}
+            value={query}
+            placeholder="Cari menu, kegiatan, atau pengumuman..."
+            onChange={(e) => {
+              setQuery(e.target.value);
+              onSearch?.(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && hasilCari[0]) bukaHasil(hasilCari[0].page);
+              if (e.key === "Escape") setQuery("");
+            }}
             className={`h-12 w-full rounded-full border pl-12 pr-5 text-sm focus:outline-none focus:ring-2 ${c.input}`}
           />
+          {query.trim() && (
+            <div className={`absolute left-0 right-0 top-[calc(100%+10px)] z-50 rounded-2xl border p-1.5 ${c.panel}`}>
+              {hasilCari.length === 0 ? (
+                <p className={`px-3 py-4 text-center text-sm ${c.soft}`}>Tidak ditemukan</p>
+              ) : (
+                hasilCari.map((h) => (
+                  <button key={h.id} type="button" onClick={() => bukaHasil(h.page)} className={menuItem}>
+                    <span className="min-w-0 flex-1 truncate text-left">{h.label}</span>
+                    <span className={`text-xs ${c.faint}`}>{h.jenis}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
         </div>
 
         {/* Tanggal */}
@@ -428,15 +519,17 @@ export default function Header({
                 )}
               </div>
 
-              <div className={`border-t p-1.5 ${c.divider}`}>
-                <button
-                  type="button"
-                  onClick={run(onViewAllNotifications)}
-                  className={`w-full rounded-lg px-3 py-2 text-center text-sm font-medium transition-colors ${c.accentHover}`}
-                >
-                  Lihat semua notifikasi
-                </button>
-              </div>
+              {(onViewAllNotifications || halaman("pengumuman")) && (
+                <div className={`border-t p-1.5 ${c.divider}`}>
+                  <button
+                    type="button"
+                    onClick={run(onViewAllNotifications ?? (() => navigate(`/${role}/pengumuman`)))}
+                    className={`w-full rounded-lg px-3 py-2 text-center text-sm font-medium transition-colors ${c.accentHover}`}
+                  >
+                    Lihat semua pengumuman
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

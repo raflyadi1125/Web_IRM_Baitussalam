@@ -26,17 +26,11 @@ export const KATEGORI: Record<Jenis, string[]> = {
   Pengeluaran: ["Operasional", "Kegiatan", "Konsumsi", "Perlengkapan", "Lainnya"],
 };
 
+// Data dummy untuk pengetesan (3 data)
 const DATA_AWAL: Transaksi[] = [
   { id: 1, tanggal: "2026-11-01", keterangan: "Iuran anggota bulan November", kategori: "Iuran Anggota", jenis: "Pemasukan", jumlah: 2500000 },
   { id: 2, tanggal: "2026-11-02", keterangan: "Konsumsi rapat bulanan", kategori: "Konsumsi", jenis: "Pengeluaran", jumlah: 350000 },
   { id: 3, tanggal: "2026-11-03", keterangan: "Donasi dari alumni", kategori: "Donasi", jenis: "Pemasukan", jumlah: 1500000 },
-  { id: 4, tanggal: "2026-11-04", keterangan: "Cetak banner kegiatan", kategori: "Perlengkapan", jenis: "Pengeluaran", jumlah: 275000 },
-  { id: 5, tanggal: "2026-10-28", keterangan: "Sponsor seminar literasi digital", kategori: "Sponsor", jenis: "Pemasukan", jumlah: 3000000 },
-  { id: 6, tanggal: "2026-10-25", keterangan: "Sewa gedung seminar", kategori: "Kegiatan", jenis: "Pengeluaran", jumlah: 1200000 },
-  { id: 7, tanggal: "2026-10-20", keterangan: "Biaya listrik dan internet sekretariat", kategori: "Operasional", jenis: "Pengeluaran", jumlah: 450000 },
-  { id: 8, tanggal: "2026-10-01", keterangan: "Iuran anggota bulan Oktober", kategori: "Iuran Anggota", jenis: "Pemasukan", jumlah: 2400000 },
-  { id: 9, tanggal: "2026-10-12", keterangan: "Alat tulis dan perlengkapan", kategori: "Perlengkapan", jenis: "Pengeluaran", jumlah: 180000 },
-  { id: 10, tanggal: "2026-09-30", keterangan: "Iuran anggota bulan September", kategori: "Iuran Anggota", jenis: "Pemasukan", jumlah: 2300000 },
 ];
 
 let state: Transaksi[] = DATA_AWAL;

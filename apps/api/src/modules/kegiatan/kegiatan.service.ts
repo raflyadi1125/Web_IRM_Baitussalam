@@ -4,6 +4,15 @@ import { buildMeta } from '../../shared/utils/pagination';
 import { logAudit } from '../audit/audit.service';
 import type { CreateKegiatanInput, ListKegiatanQuery, UpdateKegiatanInput } from './kegiatan.validation';
 
+// Ubah semua nilai Date menjadi Temporal.Instant
+const keInstant = <T extends object>(data: T) =>
+  Object.fromEntries(
+    Object.entries(data).map(([k, v]) => [
+      k,
+      v instanceof Date ? Temporal.Instant.fromEpochMilliseconds(v.getTime()) : v,
+    ]),
+  ) as any;
+
 // Escape karakter khusus LIKE agar pencarian "50%" tidak dianggap pola.
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -42,14 +51,14 @@ export const getById = async (id: number) => {
 };
 
 export const create = async (input: CreateKegiatanInput, actorId: number) => {
-  const item = await db.orm.public.Kegiatan.create({ ...input, dibuatOlehId: actorId });
+  const item = await db.orm.public.Kegiatan.create({ ...keInstant(input), dibuatOlehId: actorId });
   await logAudit(actorId, 'CREATE', 'Kegiatan', item.id, { judul: item.judul });
   return item;
 };
 
 export const update = async (id: number, input: UpdateKegiatanInput, actorId: number) => {
   if (Object.keys(input).length === 0) throw new AppError('Tidak ada data yang diubah', 400);
-  const item = await db.orm.public.Kegiatan.where({ id }).update(input);
+  const item = await db.orm.public.Kegiatan.where({ id }).update(keInstant(input));
   if (!item) throw new AppError('Kegiatan tidak ditemukan', 404);
   await logAudit(actorId, 'UPDATE', 'Kegiatan', id, { fields: Object.keys(input) });
   return item;
