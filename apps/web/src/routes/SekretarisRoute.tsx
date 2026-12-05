@@ -9,7 +9,7 @@ import DataPengurus from '../pages/admin/DataPengurus'
 const SekretarisRoute = () => {
   return (
     <Routes>
-        <Route index element={<Navigate to='dashboard'/>}/>
+        <Route index element={<Navigate to='dashboard' replace/>}/>
         <Route path='dashboard' element={<Dashboard/>}/>
         <Route path='anggota' element={<DataAnggota bolehHapus={false}/>}/>
         <Route path='pengurus' element={<DataPengurus/>}/>

@@ -1,4 +1,3 @@
-// Simpan sebagai: apps/web/src/hooks/useKonfirmasiPembayaran.ts
 import { useCallback, useEffect, useState } from 'react'
 import type { ApiError } from '../services/api'
 import { daftarKonfirmasi, type KonfirmasiItem } from '../services/pembayaran'

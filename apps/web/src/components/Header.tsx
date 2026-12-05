@@ -4,9 +4,11 @@ import { useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
 import { useKegiatan } from "../data/kegiatan";
 import { usePengumuman } from "../data/pengumuman";
+import { useKonfirmasiPembayaran } from "../hooks/useKonfirmasiPembayaran";
 import { canRoleAccessPage, getNavigationForRole } from "../routes/config";
 import type { AppRole } from "../routes/types";
 import type { NavKey } from "../types";
+import KonfirmasiPembayaranList from "./bendahara/KonfirmasiPembayaranList";
 import {
   Search,
   Bell,
@@ -121,6 +123,15 @@ export default function Header({
   };
 
   const role = (session?.role ?? "anggota") as AppRole;
+
+  // Konfirmasi pembayaran QRIS: HANYA untuk bendahara (server juga menolak role lain)
+  const isBendahara = role === "bendahara";
+  const {
+    items: konfirmasi,
+    total: totalKonfirmasi,
+    muat: muatKonfirmasi,
+  } = useKonfirmasiPembayaran(isBendahara);
+
   const pengumuman = usePengumuman();
   const kegiatan = useKegiatan();
   const keyBaca = `irm-baitussalam:notif-dibaca:${session?.email ?? ""}`;
@@ -301,6 +312,8 @@ export default function Header({
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  // Konfirmasi pembayaran selalu dihitung "perlu tindakan" sampai bendahara memprosesnya
+  const perluTindakan = unreadCount + totalKonfirmasi;
 
   const handleNotificationClick = (item: AdminNotification) => {
     tandaiDibaca([String(item.id)]);
@@ -419,8 +432,8 @@ export default function Header({
             type="button"
             onClick={() => toggle("notif")}
             aria-label={
-              unreadCount > 0
-                ? `Notifikasi, ${unreadCount} belum dibaca`
+              perluTindakan > 0
+                ? `Notifikasi, ${perluTindakan} perlu perhatian`
                 : "Notifikasi"
             }
             aria-haspopup="menu"
@@ -428,7 +441,7 @@ export default function Header({
             className={roundBtn}
           >
             <Bell className="h-5 w-5" />
-            {unreadCount > 0 && (
+            {perluTindakan > 0 && (
               <span
                 className={`absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-orange-500 ring-2 ${
                   isDark ? "ring-[#141811]" : "ring-white"
@@ -450,9 +463,11 @@ export default function Header({
                     Notifikasi
                   </p>
                   <p className={`text-xs ${c.soft}`}>
-                    {unreadCount > 0
-                      ? `${unreadCount} belum dibaca`
-                      : "Semua sudah dibaca"}
+                    {totalKonfirmasi > 0
+                      ? `${totalKonfirmasi} pembayaran perlu konfirmasi`
+                      : unreadCount > 0
+                        ? `${unreadCount} belum dibaca`
+                        : "Semua sudah dibaca"}
                   </p>
                 </div>
                 {unreadCount > 0 && (
@@ -466,12 +481,24 @@ export default function Header({
                 )}
               </div>
 
-              <div className="max-h-[360px] overflow-y-auto">
-                {notifications.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                    <Bell className={`h-8 w-8 ${c.faint}`} />
-                    <p className={`text-sm ${c.soft}`}>Belum ada notifikasi</p>
+              <div className="max-h-[420px] overflow-y-auto">
+                {/* Khusus bendahara: pembayaran online yang menunggu konfirmasi */}
+                {isBendahara && totalKonfirmasi > 0 && (
+                  <div className={`border-b ${c.divider}`}>
+                    <p className={`px-4 pt-3 text-xs font-semibold uppercase tracking-wide ${c.accent}`}>
+                      Perlu konfirmasi ({totalKonfirmasi})
+                    </p>
+                    <KonfirmasiPembayaranList items={konfirmasi} onDone={() => void muatKonfirmasi()} />
                   </div>
+                )}
+
+                {notifications.length === 0 ? (
+                  totalKonfirmasi === 0 && (
+                    <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                      <Bell className={`h-8 w-8 ${c.faint}`} />
+                      <p className={`text-sm ${c.soft}`}>Belum ada notifikasi</p>
+                    </div>
+                  )
                 ) : (
                   <ul className={`divide-y ${c.divider}`}>
                     {notifications.map((item) => (

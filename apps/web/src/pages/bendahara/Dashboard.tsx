@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Wallet,
   TrendingUp,
@@ -10,10 +11,8 @@ import {
 } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
-import { useTransaksi } from "../../data/keuangan";
-
-// TODO: ganti dengan data dari API
-const iuranBelumBayar = 7;
+import { useTransaksiApi } from "../../hooks/useTransaksiApi";
+import { listIuran } from "../../services/keuanganApi";
 
 const rupiah = (n: number) =>
   new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
@@ -29,14 +28,25 @@ export default function DashboardBendahara() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
-  // Data keuangan diambil dari keuangan.ts (sama persis dengan halaman Keuangan)
-  const transaksi = useTransaksi();
+  // Data dari database (sama dengan halaman Keuangan)
+  const { data: transaksi, ringkasan, loading, errorApi } = useTransaksiApi();
 
-  const { saldo, masukBulanIni, keluarBulanIni, grafik } = useMemo(() => {
+  // Tagihan iuran bulan ini yang belum dibayar (sama dengan halaman Iuran Kas)
+  const [iuranBelumBayar, setIuranBelumBayar] = useState<number | null>(null);
+  const [errorIuran, setErrorIuran] = useState("");
+
+  useEffect(() => {
+    const now = new Date();
+    const bulan = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    listIuran({ bulan, status: "BELUM" })
+      .then((r) => setIuranBelumBayar(r.data.length))
+      .catch((e: Error) => setErrorIuran(e.message));
+  }, []);
+
+  const { masukBulanIni, keluarBulanIni, grafik } = useMemo(() => {
     const now = new Date();
     const keyNow = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
-    let saldo = 0;
     let masukBulanIni = 0;
     let keluarBulanIni = 0;
     const perBulan: Record<string, { masuk: number; keluar: number }> = {};
@@ -45,11 +55,9 @@ export default function DashboardBendahara() {
       const key = t.tanggal.slice(0, 7);
       perBulan[key] ??= { masuk: 0, keluar: 0 };
       if (t.jenis === "Pemasukan") {
-        saldo += t.jumlah;
         perBulan[key].masuk += t.jumlah;
         if (key === keyNow) masukBulanIni += t.jumlah;
       } else {
-        saldo -= t.jumlah;
         perBulan[key].keluar += t.jumlah;
         if (key === keyNow) keluarBulanIni += t.jumlah;
       }
@@ -60,7 +68,7 @@ export default function DashboardBendahara() {
       .slice(-6)
       .map((k) => ({ bulan: namaBulan(k), ...perBulan[k] }));
 
-    return { saldo, masukBulanIni, keluarBulanIni, grafik };
+    return { masukBulanIni, keluarBulanIni, grafik };
   }, [transaksi]);
 
   const maxGrafik = Math.max(...grafik.flatMap((g) => [g.masuk, g.keluar]), 1);
@@ -69,11 +77,19 @@ export default function DashboardBendahara() {
     [transaksi]
   );
 
-  const stats: { label: string; value: string; icon: LucideIcon }[] = [
-    { label: "Saldo Kas", value: rupiah(saldo), icon: Wallet },
-    { label: "Pemasukan Bulan Ini", value: rupiah(masukBulanIni), icon: TrendingUp },
-    { label: "Pengeluaran Bulan Ini", value: rupiah(keluarBulanIni), icon: TrendingDown },
-    { label: "Iuran Belum Bayar", value: `${iuranBelumBayar} anggota`, icon: Users },
+  const angka = (n: number) => (loading ? "..." : errorApi ? "-" : rupiah(n));
+
+  // "../x" = halaman lain di dalam area bendahara
+  const stats: { label: string; value: string; icon: LucideIcon; to: string }[] = [
+    { label: "Saldo Kas", value: angka(ringkasan.saldo), icon: Wallet, to: "../laporan" },
+    { label: "Pemasukan Bulan Ini", value: angka(masukBulanIni), icon: TrendingUp, to: "../keuangan" },
+    { label: "Pengeluaran Bulan Ini", value: angka(keluarBulanIni), icon: TrendingDown, to: "../keuangan" },
+    {
+      label: "Iuran Belum Bayar",
+      value: errorIuran ? "-" : iuranBelumBayar === null ? "..." : `${iuranBelumBayar} anggota`,
+      icon: Users,
+      to: "../iuran",
+    },
   ];
 
   // Token warna sesuai tema (sama dengan dashboard admin)
@@ -130,10 +146,16 @@ export default function DashboardBendahara() {
         </p>
       </section>
 
+      {(errorApi || errorIuran) && (
+        <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm ${c.card} ${c.outText}`}>
+          Gagal memuat data: {errorApi || errorIuran}
+        </p>
+      )}
+
       {/* Statistik */}
       <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map(({ label, value, icon: Icon }) => (
-          <div key={label} className={`${card} min-w-0`}>
+        {stats.map(({ label, value, icon: Icon, to }) => (
+          <Link key={label} to={to} className={`${card} block min-w-0 transition-colors hover:border-lime-400/60`}>
             <div className="flex items-start justify-between gap-3">
               <p className={`text-sm font-medium ${c.text}`}>{label}</p>
               <span
@@ -145,7 +167,7 @@ export default function DashboardBendahara() {
             <p className={`mt-4 truncate text-2xl font-semibold tracking-tight ${c.title}`} title={value}>
               {value}
             </p>
-          </div>
+          </Link>
         ))}
       </section>
 
@@ -191,7 +213,15 @@ export default function DashboardBendahara() {
 
         {/* Transaksi terbaru */}
         <div className={card}>
-          <h2 className={`text-lg font-semibold ${c.title}`}>Transaksi Terbaru</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className={`text-lg font-semibold ${c.title}`}>Transaksi Terbaru</h2>
+            <Link to="../keuangan" className={`text-sm font-semibold ${c.inText}`}>
+              Lihat semua
+            </Link>
+          </div>
+          {!loading && terbaru.length === 0 && (
+            <p className={`mt-4 text-sm ${c.muted}`}>Belum ada transaksi.</p>
+          )}
           <ul className={`mt-4 divide-y ${c.divider}`}>
             {terbaru.map((t) => {
               const masuk = t.jenis === "Pemasukan";

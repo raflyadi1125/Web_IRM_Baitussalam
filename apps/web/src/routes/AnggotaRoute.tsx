@@ -1,7 +1,9 @@
+// Simpan sebagai: apps/web/src/routes/AnggotaRoute.tsx (timpa file lama)
 import { Route, Routes, Navigate } from 'react-router-dom'
 import Dashboard from '../pages/anggota/Dashboard'
 import Kegiatan from '../pages/anggota/Kegiatan'
 import Pengumuman from '../pages/anggota/Pengumuman'
+import Kas from '../pages/anggota/Kas'
 
 const AnggotaRoute = () => {
   return (
@@ -10,6 +12,7 @@ const AnggotaRoute = () => {
         <Route path='dashboard' element={<Dashboard/>}/>
         <Route path='kegiatan' element={<Kegiatan/>}/>
         <Route path='pengumuman' element={<Pengumuman/>}/>
+        <Route path='kas' element={<Kas/>}/>
     </Routes>  )
 }
 

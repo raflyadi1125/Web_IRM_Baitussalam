@@ -15,5 +15,5 @@ export const STATUS_TRANSAKSI_DISETUJUI = 'DISETUJUI' as const;
 /** Kategori pemasukan untuk iuran kas; dibuat otomatis jika belum ada. */
 export const KATEGORI_IURAN = 'Iuran Kas';
 
-/** Hanya role ini yang boleh melihat dan memproses konfirmasi pembayaran QRIS. Samakan penulisannya dengan shared/constants/roles. */
-export const ROLE_BENDAHARA = 'bendahara' as const;
+/** Hanya role ini yang boleh melihat dan memproses konfirmasi pembayaran QRIS. Nilai enum Role di database (huruf besar). */
+export const ROLE_BENDAHARA = 'BENDAHARA' as const;

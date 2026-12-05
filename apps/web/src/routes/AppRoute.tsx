@@ -40,7 +40,7 @@ const AppRoute = (): ReactElement => {
       {/* Sekretaris */}
       <Route element={<ProtectedRoute allowedRoles={["sekretaris"]} />}>
         <Route path="/sekretaris" element={<SekretarisLayout />}>
-          {/* <Route index element={<SekretarisRoute />} /> */}
+          <Route index element={<SekretarisRoute />} />
           <Route path="profil" element={<ProfilePage />} />
           <Route path="pengaturan" element={<SettingsPage />} />
           <Route path="*" element={<SekretarisRoute />} />

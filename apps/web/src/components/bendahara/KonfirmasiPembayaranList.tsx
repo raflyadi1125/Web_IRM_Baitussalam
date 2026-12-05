@@ -1,4 +1,3 @@
-// Simpan sebagai: apps/web/src/components/bendahara/KonfirmasiPembayaranList.tsx
 import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { useTheme } from '../../contexts/ThemeContext'
@@ -56,7 +55,7 @@ export default function KonfirmasiPembayaranList({ items, onDone }: Props) {
               Kas {BULAN[it.iuran.bulan - 1]} {it.iuran.tahun} · {rupiah(Number(it.jumlah))}
             </p>
             <p className={`text-xs ${c.muted}`}>
-              {it.user.email} · {it.metodeGateway === 'qris' ? 'QRIS' : (it.metodeGateway ?? 'Online')}
+              {it.user.nama} · {it.metodeGateway === 'qris' ? 'QRIS' : (it.metodeGateway ?? 'Online')}
               {it.paidAt ? ` · ${new Date(it.paidAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
             </p>
 

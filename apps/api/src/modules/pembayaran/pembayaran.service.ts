@@ -1,7 +1,8 @@
 import { db } from '../../config/database';
 import { AppError } from '../../shared/errors/app-error';
 import { PERMISSIONS } from '../../shared/constants/permissions';
-import { logAudit } from '../audit/audit.service';
+import { auditAman } from './audit-aman';
+import { keInstant, sekarang } from '../../shared/utils/waktu';
 import {
   clientKey,
   createSnapTransaction,
@@ -17,9 +18,10 @@ import type { ManualInput, TolakInput } from './pembayaran.validation';
 const PENDING_REUSE_MS = 12 * 60 * 60 * 1000;
 
 const getKategoriIuranId = async () => {
-  const ada = await db.kategoriKeuangan.findFirst({ where: { nama: KATEGORI_IURAN, jenis: 'PEMASUKAN' } });
+  const where = { nama: KATEGORI_IURAN, jenis: 'PEMASUKAN' as const };
+  const ada = await db.orm.public.KategoriKeuangan.where(where).first();
   if (ada) return ada.id;
-  const baru = await db.kategoriKeuangan.create({ data: { nama: KATEGORI_IURAN, jenis: 'PEMASUKAN' } });
+  const baru = await db.orm.public.KategoriKeuangan.create(where);
   return baru.id;
 };
 
@@ -30,39 +32,35 @@ const getKategoriIuranId = async () => {
  */
 const lunasiIuran = async (
   iuranId: number,
-  opts: { metode: Metode; tanggal: Date; actorId: number; disetujuiOlehId: number },
+  opts: { metode: Metode; tanggal: Temporal.Instant; actorId: number; disetujuiOlehId: number },
 ) => {
-  const iuran = await db.iuran.findUnique({ where: { id: iuranId } });
+  const iuran = await db.orm.public.Iuran.where({ id: iuranId }).first();
   if (!iuran) throw new AppError('Iuran tidak ditemukan', 404);
+  const anggota = await db.orm.public.User.where({ id: iuran.userId }).first();
+  const kategoriId = await getKategoriIuranId();
 
-  const claim = await db.iuran.updateMany({
-    where: { id: iuranId, status: 'BELUM_BAYAR' },
-    data: { status: 'LUNAS', tanggalBayar: opts.tanggal, metode: opts.metode },
-  });
-  if (claim.count === 0) return false;
+  // Satu transaksi database: kalau salah satu langkah gagal, semuanya dibatalkan.
+  return db.transaction(async (tx) => {
+    const diklaim = await tx.orm.public.Iuran
+      .where({ id: iuranId, status: 'BELUM_BAYAR' })
+      .updateAndCount({ status: 'LUNAS', tanggalBayar: opts.tanggal, metode: opts.metode });
+    if (diklaim === 0) return false;
 
-  try {
-    const kategoriId = await getKategoriIuranId();
-    await db.transaksi.create({
-      data: {
-        tanggal: opts.tanggal,
-        jenis: 'PEMASUKAN',
-        jumlah: iuran.jumlah,
-        keterangan: `Iuran kas ${iuran.bulan}/${iuran.tahun} (anggota #${iuran.userId})`,
-        metode: opts.metode,
-        status: STATUS_TRANSAKSI_DISETUJUI,
-        disetujuiPada: opts.tanggal,
-        kategori: { connect: { id: kategoriId } },
-        dicatatOleh: { connect: { id: opts.actorId } },
-        disetujuiOleh: { connect: { id: opts.disetujuiOlehId } },
-        iuran: { connect: { id: iuranId } },
-      },
+    const transaksi = await tx.orm.public.Transaksi.create({
+      tanggal: opts.tanggal,
+      jenis: 'PEMASUKAN',
+      jumlah: iuran.jumlah,
+      keterangan: `Iuran kas ${iuran.bulan}/${iuran.tahun} - ${anggota?.nama ?? 'Anggota'}`,
+      metode: opts.metode,
+      status: STATUS_TRANSAKSI_DISETUJUI,
+      disetujuiPada: opts.tanggal,
+      kategoriId,
+      dicatatOlehId: opts.actorId,
+      disetujuiOlehId: opts.disetujuiOlehId,
     });
-  } catch (err) {
-    await db.iuran.update({ where: { id: iuranId }, data: { status: 'BELUM_BAYAR', tanggalBayar: null, metode: null } });
-    throw err;
-  }
-  return true;
+    await tx.orm.public.Iuran.where({ id: iuranId }).update({ transaksiId: transaksi.id });
+    return true;
+  });
 };
 
 const snapResult = (p: { orderId: string; snapToken: string | null; redirectUrl: string | null }) => ({
@@ -74,11 +72,11 @@ const snapResult = (p: { orderId: string; snapToken: string | null; redirectUrl:
 });
 
 const adaMenungguKonfirmasi = (iuranId: number) =>
-  db.pembayaran.findFirst({ where: { iuranId, status: 'DIBAYAR' }, select: { id: true } });
+  db.orm.public.Pembayaran.where({ iuranId, status: 'DIBAYAR' }).first();
 
 /** Anggota memulai pembayaran online (QRIS, VA bank, e-wallet) untuk iurannya sendiri. */
 export const mulaiBayar = async (iuranId: number, user: { id: number; email?: string }) => {
-  const iuran = await db.iuran.findUnique({ where: { id: iuranId } });
+  const iuran = await db.orm.public.Iuran.where({ id: iuranId }).first();
   if (!iuran) throw new AppError('Iuran tidak ditemukan', 404);
   if (iuran.userId !== user.id) throw new AppError('Bukan iuran Anda', 403);
   if (iuran.status === 'LUNAS') throw new AppError('Iuran sudah lunas', 409);
@@ -86,10 +84,12 @@ export const mulaiBayar = async (iuranId: number, user: { id: number; email?: st
     throw new AppError('Pembayaran Anda sudah masuk dan sedang menunggu konfirmasi bendahara', 409);
   }
 
-  const reuse = await db.pembayaran.findFirst({
-    where: { iuranId, status: 'PENDING', snapToken: { not: null }, createdAt: { gt: new Date(Date.now() - PENDING_REUSE_MS) } },
-    orderBy: { id: 'desc' },
-  });
+  const reuse = await db.orm.public.Pembayaran
+    .where({ iuranId, status: 'PENDING' })
+    .where((t) => t.snapToken.isNotNull())
+    .where((t) => t.createdAt.gt(keInstant(new Date(Date.now() - PENDING_REUSE_MS))))
+    .orderBy((t) => t.id.desc())
+    .first();
   if (reuse) return snapResult(reuse);
 
   const orderId = `IURAN-${iuranId}-${Date.now()}`;
@@ -99,8 +99,13 @@ export const mulaiBayar = async (iuranId: number, user: { id: number; email?: st
     itemName: `Iuran kas ${iuran.bulan}/${iuran.tahun}`,
     email: user.email,
   });
-  const p = await db.pembayaran.create({
-    data: { orderId, userId: user.id, iuranId, jumlah: iuran.jumlah, snapToken: snap.token, redirectUrl: snap.redirectUrl },
+  const p = await db.orm.public.Pembayaran.create({
+    orderId,
+    userId: user.id,
+    iuranId,
+    jumlah: iuran.jumlah,
+    snapToken: snap.token,
+    redirectUrl: snap.redirectUrl,
   });
   return snapResult(p);
 };
@@ -112,70 +117,63 @@ export const mulaiBayar = async (iuranId: number, user: { id: number; email?: st
 export const handleNotification = async (n: MidtransNotification) => {
   if (!verifySignature(n)) throw new AppError('Signature tidak valid', 403);
 
-  const p = await db.pembayaran.findUnique({ where: { orderId: n.order_id } });
+  const p = await db.orm.public.Pembayaran.where({ orderId: n.order_id }).first();
   if (!p) throw new AppError('Order tidak ditemukan', 404);
   if (p.status === 'DIBAYAR' || p.status === 'DIKONFIRMASI' || p.status === 'DITOLAK') return;
   if (Number(n.gross_amount) !== Number(p.jumlah)) throw new AppError('Jumlah tidak cocok', 400);
 
   const status = mapStatus(n);
-  await db.pembayaran.update({
-    where: { id: p.id },
-    data: { status, metodeGateway: n.payment_type, ...(status === 'DIBAYAR' ? { paidAt: new Date() } : {}) },
-  });
+  // Hanya diubah kalau status belum berubah sejak dibaca (webhook bisa datang berbarengan).
+  const berubah = await db.orm.public.Pembayaran
+    .where({ id: p.id, status: p.status })
+    .updateAndCount({ status, metodeGateway: n.payment_type, ...(status === 'DIBAYAR' ? { paidAt: sekarang() } : {}) });
+  if (berubah === 0) return;
   if (status === 'DIBAYAR') {
-    await logAudit(p.userId, 'UPDATE', 'Pembayaran', p.id, { orderId: p.orderId, iuranId: p.iuranId, via: 'MIDTRANS', status });
+    await auditAman(p.userId, 'UPDATE', 'Pembayaran', p.id, { orderId: p.orderId, iuranId: p.iuranId, via: 'MIDTRANS', status });
   }
 };
 
 /** Daftar pembayaran QRIS/online yang menunggu konfirmasi (untuk notifikasi header bendahara). */
 export const daftarKonfirmasi = async () => {
-  const where = { status: 'DIBAYAR' as const };
-  const [items, total] = await Promise.all([
-    db.pembayaran.findMany({
-      where,
-      orderBy: { paidAt: 'asc' },
-      take: 50,
-      select: {
-        id: true,
-        orderId: true,
-        jumlah: true,
-        metodeGateway: true,
-        paidAt: true,
-        user: { select: { id: true, email: true } },
-        iuran: { select: { id: true, bulan: true, tahun: true } },
-      },
-    }),
-    db.pembayaran.count({ where }),
+  const [items, hitung] = await Promise.all([
+    db.orm.public.Pembayaran
+      .where({ status: 'DIBAYAR' })
+      .select('id', 'orderId', 'jumlah', 'metodeGateway', 'paidAt')
+      .include('user', (u) => u.select('id', 'nama'))
+      .include('iuran', (i) => i.select('id', 'bulan', 'tahun'))
+      .orderBy((t) => t.paidAt.asc())
+      .limit(50)
+      .all(),
+    db.orm.public.Pembayaran.where({ status: 'DIBAYAR' }).aggregate((a) => ({ n: a.count() })),
   ]);
-  return { items, total };
+  return { items, total: Number(hitung.n) };
 };
 
 /** Bendahara menyetujui: iuran LUNAS dan masuk ke transaksi/saldo. */
 export const setujui = async (orderId: string, actorId: number) => {
-  const p = await db.pembayaran.findUnique({ where: { orderId } });
+  const p = await db.orm.public.Pembayaran.where({ orderId }).first();
   if (!p) throw new AppError('Pembayaran tidak ditemukan', 404);
 
-  const claim = await db.pembayaran.updateMany({
-    where: { id: p.id, status: 'DIBAYAR' },
-    data: { status: 'DIKONFIRMASI', dikonfirmasiPada: new Date() },
-  });
-  if (claim.count === 0) throw new AppError('Pembayaran ini sudah diproses', 409);
+  const claim = await db.orm.public.Pembayaran
+    .where({ id: p.id, status: 'DIBAYAR' })
+    .updateAndCount({ status: 'DIKONFIRMASI', dikonfirmasiPada: sekarang() });
+  if (claim === 0) throw new AppError('Pembayaran ini sudah diproses', 409);
 
   try {
     const baru = await lunasiIuran(p.iuranId, {
       metode: mapMetode(p.metodeGateway ?? undefined),
-      tanggal: p.paidAt ?? new Date(),
+      tanggal: p.paidAt ?? sekarang(),
       actorId: p.userId,
       disetujuiOlehId: actorId,
     });
-    await logAudit(actorId, 'UPDATE', 'Pembayaran', p.id, {
+    await auditAman(actorId, 'UPDATE', 'Pembayaran', p.id, {
       orderId,
       iuranId: p.iuranId,
       aksi: 'SETUJU',
       ...(baru ? {} : { catatan: 'Iuran sudah lunas sebelumnya, cek/refund manual' }),
     });
   } catch (err) {
-    await db.pembayaran.update({ where: { id: p.id }, data: { status: 'DIBAYAR', dikonfirmasiPada: null } });
+    await db.orm.public.Pembayaran.where({ id: p.id }).update({ status: 'DIBAYAR', dikonfirmasiPada: null });
     throw err;
   }
   return { orderId, status: 'DIKONFIRMASI' as const };
@@ -183,14 +181,13 @@ export const setujui = async (orderId: string, actorId: number) => {
 
 /** Bendahara menolak. Iuran tetap BELUM_BAYAR; pengembalian dana dilakukan manual di luar sistem. */
 export const tolak = async (orderId: string, input: TolakInput, actorId: number) => {
-  const p = await db.pembayaran.findUnique({ where: { orderId } });
+  const p = await db.orm.public.Pembayaran.where({ orderId }).first();
   if (!p) throw new AppError('Pembayaran tidak ditemukan', 404);
-  const claim = await db.pembayaran.updateMany({
-    where: { id: p.id, status: 'DIBAYAR' },
-    data: { status: 'DITOLAK', dikonfirmasiPada: new Date(), catatan: input.catatan },
-  });
-  if (claim.count === 0) throw new AppError('Pembayaran ini sudah diproses', 409);
-  await logAudit(actorId, 'UPDATE', 'Pembayaran', p.id, { orderId, iuranId: p.iuranId, aksi: 'TOLAK', catatan: input.catatan });
+  const claim = await db.orm.public.Pembayaran
+    .where({ id: p.id, status: 'DIBAYAR' })
+    .updateAndCount({ status: 'DITOLAK', dikonfirmasiPada: sekarang(), catatan: input.catatan });
+  if (claim === 0) throw new AppError('Pembayaran ini sudah diproses', 409);
+  await auditAman(actorId, 'UPDATE', 'Pembayaran', p.id, { orderId, iuranId: p.iuranId, aksi: 'TOLAK', catatan: input.catatan });
   return { orderId, status: 'DITOLAK' as const };
 };
 
@@ -201,20 +198,23 @@ export const bayarManual = async (iuranId: number, input: ManualInput, actorId: 
   }
   const ok = await lunasiIuran(iuranId, {
     metode: input.metode,
-    tanggal: input.tanggalBayar ?? new Date(),
+    tanggal: input.tanggalBayar ? keInstant(input.tanggalBayar) : sekarang(),
     actorId,
     disetujuiOlehId: actorId,
   });
   if (!ok) throw new AppError('Iuran sudah lunas', 409);
-  await logAudit(actorId, 'UPDATE', 'Iuran', iuranId, { via: 'MANUAL', metode: input.metode });
-  return db.iuran.findUnique({ where: { id: iuranId }, include: { transaksi: true } });
+  await auditAman(actorId, 'UPDATE', 'Iuran', iuranId, { via: 'MANUAL', metode: input.metode });
+  return db.orm.public.Iuran.where({ id: iuranId }).include('transaksi').first();
 };
 
 /** Untuk polling dari frontend setelah popup pembayaran ditutup. */
 export const getStatus = async (orderId: string, user: { id: number; role: string }) => {
-  const p = await db.pembayaran.findUnique({ where: { orderId }, include: { iuran: { select: { id: true, status: true } } } });
+  const p = await db.orm.public.Pembayaran
+    .where({ orderId })
+    .include('iuran', (i) => i.select('id', 'status'))
+    .first();
   if (!p) throw new AppError('Pembayaran tidak ditemukan', 404);
   const boleh = p.userId === user.id || (PERMISSIONS.keuangan as readonly string[]).includes(user.role);
   if (!boleh) throw new AppError('Tidak berhak', 403);
-  return { orderId: p.orderId, status: p.status, catatan: p.catatan, iuranId: p.iuranId, iuranStatus: p.iuran.status };
+  return { orderId: p.orderId, status: p.status, catatan: p.catatan, iuranId: p.iuranId, iuranStatus: p.iuran?.status };
 };

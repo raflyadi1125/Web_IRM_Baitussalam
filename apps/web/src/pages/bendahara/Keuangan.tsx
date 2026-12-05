@@ -1,14 +1,9 @@
-import { type ChangeEvent, type FormEvent, useMemo, useState } from "react";
-import { Search, Wallet, TrendingUp, TrendingDown, Pencil, Trash2, Plus, Save } from "lucide-react";
-// NOTE: sesuaikan path import ini dengan lokasi file Anda
+import { type FormEvent, useMemo, useState } from "react";
+import { Search, Wallet, TrendingUp, TrendingDown, Pencil, Trash2, Plus, Save, Tag } from "lucide-react";
+import OptionCards from "../../components/OptionCards";
 import { useTheme } from "../../contexts/ThemeContext";
-import {
-  KATEGORI,
-  keuangan,
-  useTransaksi,
-  type Jenis,
-  type Transaksi,
-} from "../../data/keuangan";
+import { useTransaksiApi, type Jenis, type TransaksiLokal } from "../../hooks/useTransaksiApi";
+import type { ApiError } from "../../services/api";
 
 const rupiah = (n: number) =>
   new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
@@ -28,7 +23,8 @@ interface FormState {
   tanggal: string;
   keterangan: string;
   jenis: Jenis;
-  kategori: string;
+  /** Kosong = pakai kategori pertama dari jenis yang dipilih */
+  kategoriId: string;
   jumlah: string;
 }
 
@@ -36,22 +32,27 @@ const formKosong = (): FormState => ({
   tanggal: hariIni(),
   keterangan: "",
   jenis: "Pemasukan",
-  kategori: KATEGORI.Pemasukan[0],
+  kategoriId: "",
   jumlah: "",
 });
 
 export default function KeuanganBendahara() {
-  // Data diambil dari keuangan.ts (sama persis dengan DashboardBendahara dan halaman admin)
-  const data = useTransaksi();
+  // Data diambil dari backend (database), bukan lagi data dummy di memori
+  const { data, kategori, ringkasan, loading, errorApi, add, update, remove } = useTransaksiApi();
 
   const [form, setForm] = useState<FormState>(formKosong);
   const [editId, setEditId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [aksiError, setAksiError] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"Semua" | Jenis>("Semua");
   const { theme } = useTheme();
   const isDark = theme === "dark";
+
+  const daftarKategori = kategori[form.jenis];
+  const kategoriTerpilih = form.kategoriId || String(daftarKategori[0]?.id ?? "");
 
   const hasil = useMemo(
     () =>
@@ -65,57 +66,64 @@ export default function KeuanganBendahara() {
     [data, search, filter]
   );
 
-  const totalMasuk = data.filter((t) => t.jenis === "Pemasukan").reduce((s, t) => s + t.jumlah, 0);
-  const totalKeluar = data.filter((t) => t.jenis === "Pengeluaran").reduce((s, t) => s + t.jumlah, 0);
-
-  const handleJenisChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    const jenis = e.target.value as Jenis;
+  const handleJenisChange = (jenis: Jenis) => {
     // Reset kategori ke kategori pertama dari jenis yang dipilih
-    setForm((prev) => ({ ...prev, jenis, kategori: KATEGORI[jenis][0] }));
+    setForm((prev) => ({ ...prev, jenis, kategoriId: "" }));
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const jumlah = Number(form.jumlah);
+    const kategoriId = Number(kategoriTerpilih);
 
     if (!form.keterangan.trim()) return setError("Keterangan wajib diisi.");
     if (!form.tanggal) return setError("Tanggal wajib diisi.");
     if (!jumlah || jumlah <= 0) return setError("Jumlah harus lebih dari 0.");
+    if (!kategoriId) return setError("Belum ada kategori untuk jenis ini. Tambahkan kategori keuangan terlebih dahulu.");
     setError("");
 
     const payload = {
       tanggal: form.tanggal,
       keterangan: form.keterangan.trim(),
-      kategori: form.kategori,
+      kategoriId,
       jenis: form.jenis,
       jumlah,
     };
 
-    if (editId !== null) {
-      keuangan.update(editId, payload);
-    } else {
-      keuangan.add(payload);
+    setSaving(true);
+    try {
+      if (editId !== null) await update(editId, payload);
+      else await add(payload);
+      tutupForm();
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setSaving(false);
     }
-    tutupForm();
   };
 
-  const handleEdit = (t: Transaksi) => {
+  const handleEdit = (t: TransaksiLokal) => {
     setShowForm(true);
     setEditId(t.id);
     setForm({
       tanggal: t.tanggal,
       keterangan: t.keterangan,
       jenis: t.jenis,
-      kategori: t.kategori,
+      kategoriId: String(t.kategoriId),
       jumlah: String(t.jumlah),
     });
     setError("");
   };
 
-  const handleDelete = (id: number) => {
+  const handleDelete = async (id: number) => {
     if (!window.confirm("Hapus transaksi ini?")) return;
-    keuangan.remove(id);
-    if (editId === id) tutupForm();
+    setAksiError("");
+    try {
+      await remove(id);
+      if (editId === id) tutupForm();
+    } catch (err) {
+      setAksiError((err as ApiError).message);
+    }
   };
 
   const tutupForm = () => {
@@ -137,7 +145,6 @@ export default function KeuanganBendahara() {
         iconWrap: "border-white/10 bg-white/[0.06] text-lime-300",
         input:
           "border-white/10 bg-white/[0.04] text-white placeholder:text-white/40 focus:border-lime-300/50 focus:ring-lime-300/30 [color-scheme:dark]",
-        option: "bg-[#121a0e] text-white",
         segment: "border-white/10 bg-white/[0.04]",
         segActive: "bg-lime-300 text-[#10150c]",
         segIdle: "text-white/60 hover:text-white",
@@ -163,7 +170,6 @@ export default function KeuanganBendahara() {
         iconWrap: "border-lime-200 bg-lime-50 text-lime-700",
         input:
           "border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-lime-500 focus:ring-lime-300/50",
-        option: "bg-white text-slate-900",
         segment: "border-slate-200 bg-slate-50",
         segActive: "bg-lime-400 text-[#10150c]",
         segIdle: "text-slate-500 hover:text-slate-800",
@@ -184,10 +190,10 @@ export default function KeuanganBendahara() {
   const inputClass = `h-11 w-full rounded-full border px-4 text-sm outline-none transition focus:ring-2 ${c.input}`;
   const labelClass = `mb-1.5 block text-xs font-semibold ${c.text}`;
 
-  const ringkasan = [
-    { label: "Total Pemasukan", value: rupiah(totalMasuk), icon: TrendingUp, tone: c.inText },
-    { label: "Total Pengeluaran", value: rupiah(totalKeluar), icon: TrendingDown, tone: c.outText },
-    { label: "Saldo", value: rupiah(totalMasuk - totalKeluar), icon: Wallet, tone: c.title },
+  const ringkasanKartu = [
+    { label: "Total Pemasukan", value: rupiah(ringkasan.totalMasuk), icon: TrendingUp, tone: c.inText },
+    { label: "Total Pengeluaran", value: rupiah(ringkasan.totalKeluar), icon: TrendingDown, tone: c.outText },
+    { label: "Saldo", value: rupiah(ringkasan.saldo), icon: Wallet, tone: c.title },
   ];
 
   return (
@@ -217,9 +223,20 @@ export default function KeuanganBendahara() {
         </div>
       </section>
 
+      {errorApi && (
+        <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm ${c.card} ${c.fieldError}`}>
+          Gagal memuat data: {errorApi}
+        </p>
+      )}
+      {aksiError && (
+        <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm ${c.card} ${c.fieldError}`}>
+          {aksiError}
+        </p>
+      )}
+
       {/* Ringkasan */}
       <section className="grid gap-5 sm:grid-cols-3">
-        {ringkasan.map(({ label, value, icon: Icon, tone }) => (
+        {ringkasanKartu.map(({ label, value, icon: Icon, tone }) => (
           <div key={label} className={`${card} min-w-0`}>
             <div className="flex items-start justify-between gap-3">
               <p className={`text-sm font-medium ${c.text}`}>{label}</p>
@@ -278,7 +295,13 @@ export default function KeuanganBendahara() {
               </tr>
             </thead>
             <tbody className={`divide-y ${c.divider}`}>
-              {hasil.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className={`px-5 py-10 text-center ${c.muted}`}>
+                    Memuat data...
+                  </td>
+                </tr>
+              ) : hasil.length === 0 ? (
                 <tr>
                   <td colSpan={5} className={`px-5 py-10 text-center ${c.muted}`}>
                     Tidak ada transaksi.
@@ -321,7 +344,7 @@ export default function KeuanganBendahara() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDelete(t.id)}
+                          onClick={() => void handleDelete(t.id)}
                           aria-label={`Hapus ${t.keterangan}`}
                           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${c.actDel}`}
                         >
@@ -343,110 +366,111 @@ export default function KeuanganBendahara() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           onKeyDown={(e) => e.key === "Escape" && tutupForm()}
         >
-        <form onSubmit={handleSubmit} noValidate
-          role="dialog"
-          aria-modal="true"
-          aria-label="Form transaksi"
-          className={`max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-3xl border p-6 shadow-2xl ${c.modal}`}
-        >
-          <h2 className={`text-lg font-semibold ${c.title}`}>
-            {editId !== null ? "Edit Transaksi" : "Tambah Transaksi"}
-          </h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="keu-tanggal" className={labelClass}>
-                Tanggal
-              </label>
-              <input
-                id="keu-tanggal"
-                autoFocus
-                type="date"
-                value={form.tanggal}
-                onChange={(e) => setForm({ ...form, tanggal: e.target.value })}
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label htmlFor="keu-jenis" className={labelClass}>
-                Jenis
-              </label>
-              <select
-                id="keu-jenis"
+          <form
+            onSubmit={(e) => void handleSubmit(e)}
+            noValidate
+            role="dialog"
+            aria-modal="true"
+            aria-label="Form transaksi"
+            className={`max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-3xl border p-6 shadow-2xl ${c.modal}`}
+          >
+            <h2 className={`text-lg font-semibold ${c.title}`}>
+              {editId !== null ? "Edit Transaksi" : "Tambah Transaksi"}
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="keu-tanggal" className={labelClass}>
+                  Tanggal
+                </label>
+                <input
+                  id="keu-tanggal"
+                  autoFocus
+                  type="date"
+                  value={form.tanggal}
+                  onChange={(e) => setForm({ ...form, tanggal: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <OptionCards<Jenis>
+                className="sm:col-span-2"
+                legend="Jenis"
+                name="keu-jenis"
                 value={form.jenis}
                 onChange={handleJenisChange}
-                className={inputClass}
-              >
-                <option className={c.option}>Pemasukan</option>
-                <option className={c.option}>Pengeluaran</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="keu-kategori" className={labelClass}>
-                Kategori
-              </label>
-              <select
-                id="keu-kategori"
-                value={form.kategori}
-                onChange={(e) => setForm({ ...form, kategori: e.target.value })}
-                className={inputClass}
-              >
-                {KATEGORI[form.jenis].map((k) => (
-                  <option key={k} className={c.option}>
-                    {k}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="keu-jumlah" className={labelClass}>
-                Jumlah (Rp)
-              </label>
-              <input
-                id="keu-jumlah"
-                type="number"
-                min={0}
-                value={form.jumlah}
-                onChange={(e) => setForm({ ...form, jumlah: e.target.value })}
-                placeholder="0"
-                className={inputClass}
+                columns={2}
+                compact
+                options={[
+                  { value: "Pemasukan", label: "Pemasukan", icon: TrendingUp, tone: "emerald" },
+                  { value: "Pengeluaran", label: "Pengeluaran", icon: TrendingDown, tone: "rose" },
+                ]}
               />
+              {daftarKategori.length === 0 ? (
+                <p className={`text-sm sm:col-span-2 ${c.fieldError}`}>
+                  Belum ada kategori untuk {form.jenis.toLowerCase()}.
+                </p>
+              ) : (
+                <OptionCards
+                  className="sm:col-span-2"
+                  legend="Kategori"
+                  name="keu-kategori"
+                  value={kategoriTerpilih}
+                  onChange={(kategoriId) => setForm((prev) => ({ ...prev, kategoriId }))}
+                  columns={3}
+                  compact
+                  options={daftarKategori.map((k) => ({ value: String(k.id), label: k.nama, icon: Tag }))}
+                />
+              )}
+              <div>
+                <label htmlFor="keu-jumlah" className={labelClass}>
+                  Jumlah (Rp)
+                </label>
+                <input
+                  id="keu-jumlah"
+                  type="number"
+                  min={0}
+                  value={form.jumlah}
+                  onChange={(e) => setForm({ ...form, jumlah: e.target.value })}
+                  placeholder="0"
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="keu-keterangan" className={labelClass}>
+                  Keterangan
+                </label>
+                <input
+                  id="keu-keterangan"
+                  type="text"
+                  value={form.keterangan}
+                  onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
+                  placeholder="Contoh: Iuran anggota"
+                  className={inputClass}
+                />
+              </div>
             </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="keu-keterangan" className={labelClass}>
-                Keterangan
-              </label>
-              <input
-                id="keu-keterangan"
-                type="text"
-                value={form.keterangan}
-                onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
-                placeholder="Contoh: Iuran anggota"
-                className={inputClass}
-              />
+            {error && (
+              <p role="alert" className={`text-sm ${c.fieldError}`}>
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={saving}
+                className={`inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-semibold transition-colors disabled:opacity-60 ${c.btnPrimary}`}
+              >
+                {editId !== null ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                {saving ? "Menyimpan..." : editId !== null ? "Simpan Perubahan" : "Tambah"}
+              </button>
+              <button
+                type="button"
+                onClick={tutupForm}
+                className={`h-11 rounded-full border px-6 text-sm font-semibold transition-colors ${c.btnGhost}`}
+              >
+                Batal
+              </button>
             </div>
-          </div>
-          {error && (
-            <p role="alert" className={`text-sm ${c.fieldError}`}>
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              className={`inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-semibold transition-colors ${c.btnPrimary}`}
-            >
-              {editId !== null ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-              {editId !== null ? "Simpan Perubahan" : "Tambah"}
-            </button>
-            <button
-              type="button"
-              onClick={tutupForm}
-              className={`h-11 rounded-full border px-6 text-sm font-semibold transition-colors ${c.btnGhost}`}
-            >
-              Batal
-            </button>
-          </div>
-        </form>
+          </form>
         </div>
       )}
     </div>

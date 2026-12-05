@@ -1,26 +1,7 @@
 import { useMemo, useState } from "react";
 import { Download, Printer, TrendingUp, TrendingDown, Scale } from "lucide-react";
-// NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
-
-interface Transaksi {
-  id: number;
-  tanggal: string; // ISO date
-  keterangan: string;
-  jenis: "Pemasukan" | "Pengeluaran";
-  jumlah: number;
-}
-
-// TODO: ganti dengan data dari API
-const transaksi: Transaksi[] = [
-  { id: 1, tanggal: "2026-11-05", keterangan: "Iuran anggota - November", jenis: "Pemasukan", jumlah: 1500000 },
-  { id: 2, tanggal: "2026-11-04", keterangan: "Konsumsi rapat", jenis: "Pengeluaran", jumlah: 350000 },
-  { id: 3, tanggal: "2026-11-02", keterangan: "Donasi sponsor", jenis: "Pemasukan", jumlah: 2000000 },
-  { id: 4, tanggal: "2026-10-28", keterangan: "Sewa aula", jenis: "Pengeluaran", jumlah: 800000 },
-  { id: 5, tanggal: "2026-10-15", keterangan: "Iuran anggota - Oktober", jenis: "Pemasukan", jumlah: 1800000 },
-  { id: 6, tanggal: "2026-09-20", keterangan: "Perlengkapan kegiatan", jenis: "Pengeluaran", jumlah: 600000 },
-  { id: 7, tanggal: "2026-09-10", keterangan: "Iuran anggota - September", jenis: "Pemasukan", jumlah: 1600000 },
-];
+import { useTransaksiApi } from "../../hooks/useTransaksiApi";
 
 const BULAN = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -34,6 +15,7 @@ const formatTanggal = (iso: string) =>
   new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
 export default function Laporan() {
+  const { data: transaksi, loading, errorApi } = useTransaksiApi();
   const now = new Date();
   const [bulan, setBulan] = useState<number>(now.getMonth()); // 0-11, atau -1 = satu tahun penuh
   const [tahun, setTahun] = useState<number>(now.getFullYear());
@@ -45,7 +27,7 @@ export default function Laporan() {
     set.add(now.getFullYear());
     return [...set].sort((a, b) => b - a);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [transaksi]);
 
   const hasil = useMemo(
     () =>
@@ -55,7 +37,7 @@ export default function Laporan() {
           return d.getFullYear() === tahun && (bulan === -1 || d.getMonth() === bulan);
         })
         .sort((a, b) => a.tanggal.localeCompare(b.tanggal)),
-    [bulan, tahun]
+    [transaksi, bulan, tahun]
   );
 
   const totalMasuk = hasil.filter((t) => t.jenis === "Pemasukan").reduce((s, t) => s + t.jumlah, 0);
@@ -139,6 +121,12 @@ export default function Laporan() {
           Rekap pemasukan dan pengeluaran per periode.
         </p>
       </section>
+
+      {errorApi && (
+        <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm print:hidden ${c.card} ${c.outText}`}>
+          Gagal memuat data: {errorApi}
+        </p>
+      )}
 
       {/* Kontrol */}
       <section className="flex flex-col gap-3 sm:flex-row sm:items-end print:hidden">
@@ -235,7 +223,7 @@ export default function Laporan() {
               {hasil.length === 0 ? (
                 <tr>
                   <td colSpan={4} className={`px-5 py-10 text-center ${c.muted}`}>
-                    Tidak ada transaksi pada periode ini.
+                    {loading ? "Memuat data..." : "Tidak ada transaksi pada periode ini."}
                   </td>
                 </tr>
               ) : (

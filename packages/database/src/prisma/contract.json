@@ -40,6 +40,10 @@
       "model": "PanitiaKegiatan",
       "namespace": "public"
     },
+    "Pembayaran": {
+      "model": "Pembayaran",
+      "namespace": "public"
+    },
     "Pengumuman": {
       "model": "Pengumuman",
       "namespace": "public"
@@ -647,6 +651,21 @@
               }
             },
             "relations": {
+              "pembayaran": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "iuranId"
+                  ]
+                },
+                "to": {
+                  "model": "Pembayaran",
+                  "namespace": "public"
+                }
+              },
               "transaksi": {
                 "cardinality": "N:1",
                 "nullable": true,
@@ -1498,6 +1517,184 @@
               },
               "namespaceId": "public",
               "table": "PanitiaKegiatan"
+            }
+          },
+          "Pembayaran": {
+            "fields": {
+              "catatan": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "dikonfirmasiPada": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "iuranId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "jumlah": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 14,
+                    "scale": 2
+                  }
+                }
+              },
+              "metodeGateway": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "orderId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "paidAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "kind": "scalar"
+                }
+              },
+              "redirectUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "snapToken": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "iuran": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "iuranId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Iuran",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "catatan": {
+                  "column": "catatan"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "dikonfirmasiPada": {
+                  "column": "dikonfirmasiPada"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "iuranId": {
+                  "column": "iuranId"
+                },
+                "jumlah": {
+                  "column": "jumlah"
+                },
+                "metodeGateway": {
+                  "column": "metodeGateway"
+                },
+                "orderId": {
+                  "column": "orderId"
+                },
+                "paidAt": {
+                  "column": "paidAt"
+                },
+                "redirectUrl": {
+                  "column": "redirectUrl"
+                },
+                "snapToken": {
+                  "column": "snapToken"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "userId": {
+                  "column": "userId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "Pembayaran"
             }
           },
           "Pengumuman": {
@@ -2505,6 +2702,21 @@
                 },
                 "to": {
                   "model": "PanitiaKegiatan",
+                  "namespace": "public"
+                }
+              },
+              "pembayaran": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "Pembayaran",
                   "namespace": "public"
                 }
               },
@@ -3775,6 +3987,171 @@
                 }
               ]
             },
+            "Pembayaran": {
+              "columns": {
+                "catatan": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "dikonfirmasiPada": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true
+                },
+                "id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "iuranId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "jumlah": {
+                  "codecId": "pg/numeric@1",
+                  "dataType": "pg/numeric",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 14,
+                    "scale": 2
+                  }
+                },
+                "metodeGateway": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "orderId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "paidAt": {
+                  "codecId": "pg/timestamptz-temporal@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true
+                },
+                "redirectUrl": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "snapToken": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "PENDING"
+                  },
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "Pembayaran_userId_idx_a489d58a"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Pembayaran"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "Pembayaran_iuranId_idx_573be5cc"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "iuranId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Pembayaran"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Iuran"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "iuranId"
+                  ],
+                  "name": "Pembayaran_iuranId_idx_573be5cc",
+                  "prefix": "Pembayaran_iuranId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "status"
+                  ],
+                  "name": "Pembayaran_status_idx_e98638ab",
+                  "prefix": "Pembayaran_status_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "Pembayaran_userId_idx_a489d58a",
+                  "prefix": "Pembayaran_userId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "orderId"
+                  ]
+                }
+              ]
+            },
             "Pengumuman": {
               "columns": {
                 "createdAt": {
@@ -4763,7 +5140,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "626eb38a4a3da6475c911bcf03b3604a1abdc2fa83a9f5e39b5c40584a35c669"
+    "storageHash": "bb7ef9d46e6dd967067e45e93104d43753c8249da165eb9c1101f92fcf525126"
   },
   "execution": {
     "executionHash": "6e3d16c36ebaf4abc5a132d532552a68c004e31d8fcc50d6b214cf16b6d081ce",

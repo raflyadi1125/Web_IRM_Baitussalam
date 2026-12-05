@@ -1,4 +1,5 @@
 import { db } from '../../../config/database';
+import { AppError } from '../../../shared/errors/app-error';
 
 export interface KategoriInput {
   nama: string;
@@ -6,9 +7,22 @@ export interface KategoriInput {
 }
 
 export const list = (jenis?: 'PEMASUKAN' | 'PENGELUARAN') =>
-  db.kategoriKeuangan.findMany({ where: jenis ? { jenis } : {}, orderBy: { nama: 'asc' } });
-export const create = (input: KategoriInput) => db.kategoriKeuangan.create({ data: input });
-export const update = (id: number, input: Partial<KategoriInput>) => db.kategoriKeuangan.update({ where: { id }, data: input });
+  db.orm.public.KategoriKeuangan
+    .where(jenis ? { jenis } : {})
+    .orderBy((k) => k.nama.asc())
+    .all();
+
+export const create = (input: KategoriInput) => db.orm.public.KategoriKeuangan.create(input);
+
+export const update = async (id: number, input: Partial<KategoriInput>) => {
+  const hasil = await db.orm.public.KategoriKeuangan.where({ id }).update(input);
+  if (!hasil) throw new AppError('Kategori tidak ditemukan', 404);
+  return hasil;
+};
+
 export const remove = async (id: number) => {
-  await db.kategoriKeuangan.delete({ where: { id } });
+  if (await db.orm.public.Transaksi.where({ kategoriId: id }).first()) {
+    throw new AppError('Kategori masih dipakai transaksi', 409);
+  }
+  await db.orm.public.KategoriKeuangan.where({ id }).delete();
 };

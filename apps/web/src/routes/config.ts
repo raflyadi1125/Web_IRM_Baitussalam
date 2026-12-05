@@ -1,11 +1,16 @@
+// Simpan sebagai: apps/web/src/routes/config.ts (timpa file lama)
+// Perubahan: menu baru "kas" (anggota) dan "iuran" (bendahara).
+// JANGAN LUPA: tambahkan 'kas' dan 'iuran' ke tipe NavKey di src/types/index.ts
 import {
   BarChart3,
   CalendarDays,
   HandCoins,
   LayoutDashboard,
   Megaphone,
+  ReceiptText,
   Users,
   UserCog,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import type { NavKey } from '../types'
@@ -21,8 +26,8 @@ export const ROLE_META: Record<AppRole, RoleMeta> = {
 export const ROLE_PAGES: Record<AppRole, readonly NavKey[]> = {
   admin: ['dashboard', 'anggota', 'pengurus', 'kegiatan', 'pengumuman', 'keuangan', 'laporan'],
   sekretaris: ['dashboard', 'anggota', 'pengurus', 'kegiatan', 'pengumuman', 'laporan'],
-  bendahara: ['dashboard', 'keuangan', 'laporan'],
-  anggota: ['dashboard', 'kegiatan', 'pengumuman'],
+  bendahara: ['dashboard', 'keuangan', 'iuran', 'laporan'],
+  anggota: ['dashboard', 'kegiatan', 'pengumuman', 'kas'],
 }
 
 export const PAGE_LABELS: Record<NavKey, string> = {
@@ -33,6 +38,8 @@ export const PAGE_LABELS: Record<NavKey, string> = {
   pengumuman: 'Pengumuman',
   keuangan: 'Keuangan',
   laporan: 'Laporan',
+  kas: 'Kas Saya',
+  iuran: 'Iuran Kas',
 }
 
 export interface NavigationItem {
@@ -49,6 +56,8 @@ const NAVIGATION_ITEMS: NavigationItem[] = [
   { key: 'kegiatan', label: 'Kegiatan & Absensi', icon: CalendarDays, section: 'utama' },
   { key: 'pengumuman', label: 'Pengumuman', icon: Megaphone, section: 'utama' },
   { key: 'keuangan', label: 'Keuangan', icon: HandCoins, section: 'keuangan' },
+  { key: 'iuran', label: 'Iuran Kas', icon: ReceiptText, section: 'keuangan' },
+  { key: 'kas', label: 'Kas Saya', icon: Wallet, section: 'keuangan' },
   { key: 'laporan', label: 'Laporan', icon: BarChart3, section: 'keuangan' },
 ]
 
