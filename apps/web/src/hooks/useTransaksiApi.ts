@@ -53,6 +53,11 @@ const payload = (f: TransaksiForm) => ({
   keterangan: f.keterangan,
 })
 
+const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID')
+
+/** Pengaruh sebuah transaksi terhadap saldo: pemasukan (+), pengeluaran (-). */
+const efek = (jenis: Jenis, jumlah: number) => (jenis === 'Pemasukan' ? jumlah : -jumlah)
+
 export function useTransaksiApi() {
   const [data, setData] = useState<TransaksiLokal[]>([])
   const [kategori, setKategori] = useState<Record<Jenis, KategoriApi[]>>({ Pemasukan: [], Pengeluaran: [] })
@@ -81,6 +86,31 @@ export function useTransaksiApi() {
     void muat()
   }, [muat])
 
+  /**
+   * Validasi saldo di sisi frontend (cek cepat sebelum request).
+   * Validasi yang mengikat tetap ada di backend.
+   * Melempar Error jika saldo akhir akan menjadi negatif.
+   */
+  const cekSaldo = (f: TransaksiForm, idLama?: number) => {
+    const lama = idLama ? data.find((t) => t.id === idLama) : undefined
+    // saldo seandainya transaksi lama tidak pernah ada
+    const saldoTanpaLama = ringkasan.saldo - (lama ? efek(lama.jenis, lama.jumlah) : 0)
+    const saldoBaru = saldoTanpaLama + efek(f.jenis, f.jumlah)
+    if (saldoBaru < 0) {
+      throw new Error(`Saldo tidak mencukupi. Saldo saat ini ${rupiah(saldoTanpaLama)}`)
+    }
+  }
+
+  /** Hapus pemasukan tidak boleh membuat saldo negatif. */
+  const cekHapus = (id: number) => {
+    const lama = data.find((t) => t.id === id)
+    if (!lama) return
+    const saldoSetelah = ringkasan.saldo - efek(lama.jenis, lama.jumlah)
+    if (saldoSetelah < 0) {
+      throw new Error(`Transaksi tidak bisa dihapus karena saldo akan menjadi negatif. Saldo saat ini ${rupiah(ringkasan.saldo)}`)
+    }
+  }
+
   return {
     data,
     kategori,
@@ -89,14 +119,17 @@ export function useTransaksiApi() {
     errorApi,
     muat,
     add: async (f: TransaksiForm) => {
+      cekSaldo(f)
       await buatTransaksi(payload(f))
       await muat()
     },
     update: async (id: number, f: TransaksiForm) => {
+      cekSaldo(f, id)
       await ubahTransaksi(id, payload(f))
       await muat()
     },
     remove: async (id: number) => {
+      cekHapus(id)
       await hapusTransaksi(id)
       await muat()
     },

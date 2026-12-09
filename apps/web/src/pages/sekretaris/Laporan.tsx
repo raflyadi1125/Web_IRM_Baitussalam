@@ -1,14 +1,19 @@
 import { type FormEvent, useMemo, useState } from "react";
-import { Search, Plus, Save, Pencil, Trash2, Eye, Printer, X } from "lucide-react";
+import { Search, Plus, Save, Pencil, Trash2, Eye, Printer, X, FileText, CheckCircle2 } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
+import OptionCards from "../../components/OptionCards";
 
 import { laporanStore, useLaporan, type Laporan as DataLaporan, type StatusLaporan as Status } from "../../data/laporan";
 
 const formatTanggal = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
-const hariIni = () => new Date().toISOString().slice(0, 10);
+const hariIni = () => {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
 
 const formKosong = {
   judul: "",
@@ -91,7 +96,6 @@ export default function Laporan() {
     setDetail(null);
     setShowForm(true);
     setError("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleDelete = async (id: number) => {
@@ -110,6 +114,7 @@ export default function Laporan() {
   const c = isDark
     ? {
         card: "border-white/10 bg-white/[0.04]",
+        modal: "border-white/10 bg-[#141811]",
         printCard: "border-white/10 bg-white/[0.04] print:border-slate-300 print:bg-white",
         title: "text-white",
         text: "text-white/70",
@@ -120,7 +125,6 @@ export default function Laporan() {
         divider: "divide-white/10",
         input:
           "border-white/10 bg-white/[0.04] text-white placeholder:text-white/40 focus:border-lime-300/50 focus:ring-lime-300/30 [color-scheme:dark]",
-        option: "bg-[#121a0e] text-white",
         segment: "border-white/10 bg-white/[0.04]",
         segActive: "bg-lime-300 text-[#10150c]",
         segIdle: "text-white/60 hover:text-white",
@@ -140,6 +144,7 @@ export default function Laporan() {
       }
     : {
         card: "border-slate-200 bg-white shadow-sm",
+        modal: "border-slate-200 bg-white",
         printCard: "border-slate-200 bg-white shadow-sm print:shadow-none",
         title: "text-slate-900",
         text: "text-slate-600",
@@ -150,7 +155,6 @@ export default function Laporan() {
         divider: "divide-slate-100",
         input:
           "border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-lime-500 focus:ring-lime-300/50",
-        option: "bg-white text-slate-900",
         segment: "border-slate-200 bg-slate-50",
         segActive: "bg-lime-400 text-[#10150c]",
         segIdle: "text-slate-500 hover:text-slate-800",
@@ -202,7 +206,18 @@ export default function Laporan() {
 
       {/* Form */}
       {showForm && (
-        <form onSubmit={handleSubmit} noValidate className={`${card} space-y-4 print:hidden`}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm print:hidden"
+          onKeyDown={(e) => e.key === "Escape" && tutupForm()}
+        >
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          role="dialog"
+          aria-modal="true"
+          aria-label="Form laporan"
+          className={`max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-3xl border p-6 shadow-2xl ${c.modal}`}
+        >
           <h2 className={`text-lg font-semibold ${c.title}`}>{editId !== null ? "Edit Laporan" : "Buat Laporan"}</h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="md:col-span-2">
@@ -211,6 +226,7 @@ export default function Laporan() {
               </label>
               <input
                 id="lp-judul"
+                autoFocus
                 value={form.judul}
                 onChange={(e) => setForm({ ...form, judul: e.target.value })}
                 className={inputClass}
@@ -252,20 +268,18 @@ export default function Laporan() {
                 className={inputClass}
               />
             </div>
-            <div>
-              <label htmlFor="lp-status" className={labelClass}>
-                Status
-              </label>
-              <select
-                id="lp-status"
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value as Status })}
-                className={inputClass}
-              >
-                <option className={c.option}>Draft</option>
-                <option className={c.option}>Final</option>
-              </select>
-            </div>
+            <OptionCards<Status>
+              legend="Status"
+              name="lp-status"
+              value={form.status}
+              onChange={(status) => setForm({ ...form, status })}
+              columns={2}
+              compact
+              options={[
+                { value: "Draft", label: "Draft", icon: FileText, tone: "amber" },
+                { value: "Final", label: "Final", icon: CheckCircle2, tone: "emerald" },
+              ]}
+            />
             <div className="md:col-span-2">
               <label htmlFor="lp-ringkasan" className={labelClass}>
                 Ringkasan / Hasil Kegiatan
@@ -301,6 +315,7 @@ export default function Laporan() {
             </button>
           </div>
         </form>
+        </div>
       )}
 
       {/* Pencarian & filter */}
@@ -335,7 +350,16 @@ export default function Laporan() {
 
       {/* Detail laporan (bisa dicetak) */}
       {detail && (
-        <section className={`space-y-5 rounded-3xl border p-6 ${c.printCard}`}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm print:static print:block print:bg-transparent print:p-0"
+          onKeyDown={(e) => e.key === "Escape" && setDetail(null)}
+        >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label="Detail laporan"
+          className={`max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-3xl border p-6 shadow-2xl ${c.modal} print:max-h-none print:max-w-none print:overflow-visible print:shadow-none`}
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className={`text-xl font-semibold ${c.printTitle}`}>{detail.judul}</h2>
@@ -376,6 +400,7 @@ export default function Laporan() {
             </button>
           </div>
         </section>
+        </div>
       )}
 
       {/* Tabel */}

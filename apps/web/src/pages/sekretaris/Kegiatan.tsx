@@ -1,7 +1,8 @@
 import { type FormEvent, useMemo, useState } from "react";
-import { Search, Plus, Save, Pencil, Trash2, ClipboardCheck } from "lucide-react";
+import { Search, Plus, Save, Pencil, Trash2, ClipboardCheck, Clock, Ban } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
+import OptionCards from "../../components/OptionCards";
 import AbsensiPanel from "../../components/absensi/AbsensiPanel";
 import {
   DAFTAR_STATUS,
@@ -25,6 +26,7 @@ const formKosong: KegiatanInput = {
   deskripsi: "",
   tanggal: "",
   waktu: "",
+  waktuSelesai: "",
   lokasi: "",
   penanggungJawab: "",
   status: "Akan Datang",
@@ -37,7 +39,7 @@ export default function KegiatanSekretaris() {
   const [form, setForm] = useState<KegiatanInput>(formKosong);
   const [editId, setEditId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [absensiTarget, setAbsensiTarget] = useState<Kegiatan | null>(null);
+  const [absensiTarget, setAbsensiTarget] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [menyimpan, setMenyimpan] = useState(false);
   const [search, setSearch] = useState("");
@@ -57,6 +59,9 @@ export default function KegiatanSekretaris() {
     [data, search, filter]
   );
 
+  // Panel absensi hanya ada selama kegiatan berlangsung, dan tertutup sendiri saat selesai
+  const kegiatanAbsen = data.find((k) => k.id === absensiTarget && k.status === "Berlangsung");
+
   const tutupForm = () => {
     setShowForm(false);
     setEditId(null);
@@ -68,6 +73,9 @@ export default function KegiatanSekretaris() {
     e.preventDefault();
     if (!form.nama.trim()) return setError("Judul kegiatan wajib diisi.");
     if (!form.tanggal) return setError("Tanggal wajib diisi.");
+    if (!form.waktu) return setError("Waktu mulai wajib diisi.");
+    if (form.waktuSelesai && form.waktuSelesai <= form.waktu)
+      return setError("Waktu selesai harus setelah waktu mulai.");
     if (!form.lokasi.trim()) return setError("Lokasi wajib diisi.");
     if (!form.penanggungJawab.trim()) return setError("Penanggung jawab wajib diisi.");
 
@@ -98,7 +106,6 @@ export default function KegiatanSekretaris() {
     setForm(rest);
     setShowForm(true);
     setError("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleDelete = async (id: number) => {
@@ -115,13 +122,13 @@ export default function KegiatanSekretaris() {
   const c = isDark
     ? {
         card: "border-white/10 bg-white/[0.04]",
+        modal: "border-white/10 bg-[#141811]",
         title: "text-white",
         text: "text-white/70",
         muted: "text-white/45",
         divider: "divide-white/10",
         input:
           "border-white/10 bg-white/[0.04] text-white placeholder:text-white/40 focus:border-lime-300/50 focus:ring-lime-300/30 [color-scheme:dark]",
-        option: "bg-[#121a0e] text-white",
         segment: "border-white/10 bg-white/[0.04]",
         segActive: "bg-lime-300 text-[#10150c]",
         segIdle: "text-white/60 hover:text-white",
@@ -141,13 +148,13 @@ export default function KegiatanSekretaris() {
       }
     : {
         card: "border-slate-200 bg-white shadow-sm",
+        modal: "border-slate-200 bg-white",
         title: "text-slate-900",
         text: "text-slate-600",
         muted: "text-slate-400",
         divider: "divide-slate-100",
         input:
           "border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-lime-500 focus:ring-lime-300/50",
-        option: "bg-white text-slate-900",
         segment: "border-slate-200 bg-slate-50",
         segActive: "bg-lime-400 text-[#10150c]",
         segIdle: "text-slate-500 hover:text-slate-800",
@@ -199,7 +206,18 @@ export default function KegiatanSekretaris() {
 
       {/* Form */}
       {showForm && (
-        <form onSubmit={handleSubmit} noValidate className={`${card} space-y-4`}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onKeyDown={(e) => e.key === "Escape" && tutupForm()}
+        >
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          role="dialog"
+          aria-modal="true"
+          aria-label="Form kegiatan"
+          className={`max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-3xl border p-6 shadow-2xl ${c.modal}`}
+        >
           <h2 className={`text-lg font-semibold ${c.title}`}>
             {editId !== null ? "Edit Kegiatan" : "Tambah Kegiatan"}
           </h2>
@@ -210,6 +228,7 @@ export default function KegiatanSekretaris() {
               </label>
               <input
                 id="kg-judul"
+                autoFocus
                 value={form.nama}
                 onChange={(e) => setForm({ ...form, nama: e.target.value })}
                 className={inputClass}
@@ -241,13 +260,25 @@ export default function KegiatanSekretaris() {
             </div>
             <div>
               <label htmlFor="kg-waktu" className={labelClass}>
-                Waktu
+                Waktu Mulai
               </label>
               <input
                 id="kg-waktu"
                 type="time"
                 value={form.waktu}
                 onChange={(e) => setForm({ ...form, waktu: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="kg-selesai" className={labelClass}>
+                Waktu Selesai (opsional)
+              </label>
+              <input
+                id="kg-selesai"
+                type="time"
+                value={form.waktuSelesai ?? ""}
+                onChange={(e) => setForm({ ...form, waktuSelesai: e.target.value })}
                 className={inputClass}
               />
             </div>
@@ -273,23 +304,19 @@ export default function KegiatanSekretaris() {
                 className={inputClass}
               />
             </div>
-            <div className="md:col-span-2">
-              <label htmlFor="kg-status" className={labelClass}>
-                Status
-              </label>
-              <select
-                id="kg-status"
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value as StatusKegiatan })}
-                className={inputClass}
-              >
-                {DAFTAR_STATUS.map((s) => (
-                  <option key={s} className={c.option}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <OptionCards
+              className="md:col-span-2"
+              legend="Status"
+              name="kg-status"
+              value={form.status === "Dibatalkan" ? "Dibatalkan" : "Akan Datang"}
+              onChange={(status) => setForm({ ...form, status: status as StatusKegiatan })}
+              columns={2}
+              compact
+              options={[
+                { value: "Akan Datang", label: "Otomatis", description: "Mengikuti jadwal", icon: Clock, tone: "emerald" },
+                { value: "Dibatalkan", label: "Dibatalkan", icon: Ban, tone: "rose" },
+              ]}
+            />
           </div>
           {error && (
             <p role="alert" className={`text-sm ${c.fieldError}`}>
@@ -314,6 +341,7 @@ export default function KegiatanSekretaris() {
             </button>
           </div>
         </form>
+        </div>
       )}
 
       {/* Pencarian & filter */}
@@ -375,7 +403,13 @@ export default function KegiatanSekretaris() {
                     </td>
                     <td className={`whitespace-nowrap px-5 py-4 ${c.text}`}>
                       {formatTanggal(k.tanggal)}
-                      {k.waktu && <span className={c.muted}> • {k.waktu}</span>}
+                      {k.waktu && (
+                        <span className={c.muted}>
+                          {" "}
+                          • {k.waktu}
+                          {k.waktuSelesai && `–${k.waktuSelesai}`}
+                        </span>
+                      )}
                     </td>
                     <td className={`px-5 py-4 ${c.text}`}>
                       <p>{k.lokasi}</p>
@@ -389,14 +423,16 @@ export default function KegiatanSekretaris() {
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setAbsensiTarget(k)}
-                        aria-label={`Absensi ${k.nama}`}
-                        className={`mr-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${c.actEdit}`}
-                      >
-                        <ClipboardCheck className="h-3.5 w-3.5" /> Absensi
-                      </button>
+                      {k.status === "Berlangsung" && (
+                        <button
+                          type="button"
+                          onClick={() => setAbsensiTarget(k.id)}
+                          aria-label={`Absensi ${k.nama}`}
+                          className={`mr-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${c.actEdit}`}
+                        >
+                          <ClipboardCheck className="h-3.5 w-3.5" /> Absensi
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleEdit(k)}
@@ -423,8 +459,8 @@ export default function KegiatanSekretaris() {
       </section>
 
       {/* Panel absensi (manual + QR) */}
-      {absensiTarget && (
-        <AbsensiPanel kegiatan={absensiTarget} onClose={() => setAbsensiTarget(null)} />
+      {kegiatanAbsen && (
+        <AbsensiPanel kegiatan={kegiatanAbsen} onClose={() => setAbsensiTarget(null)} />
       )}
     </div>
   );

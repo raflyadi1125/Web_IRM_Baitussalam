@@ -54,40 +54,99 @@ export const getById = async (id: number) => {
   return item;
 };
 
+/* ------------------------- Validasi saldo ------------------------- */
+
+type TransaksiLama = Awaited<ReturnType<typeof getById>>;
+
+const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
+
+/** Pengaruh transaksi terhadap saldo: pemasukan (+), pengeluaran (-). */
+const efek = (jenis: string, jumlah: number) => (jenis === 'PEMASUKAN' ? jumlah : -jumlah);
+
+/**
+ * Antrean agar pengecekan saldo + penyimpanan tidak berjalan bersamaan,
+ * sehingga dua request sekaligus tidak sama-sama lolos.
+ * Catatan: berlaku untuk satu proses server (satu instance).
+ */
+let antrean: Promise<unknown> = Promise.resolve();
+const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+  const hasil = antrean.then(fn);
+  antrean = hasil.catch(() => undefined);
+  return hasil;
+};
+
+/**
+ * Pastikan saldo akhir tidak negatif setelah transaksi baru/hasil edit.
+ * `lama` diisi saat edit. Hanya transaksi DISETUJUI yang dihitung ke saldo.
+ */
+const pastikanSaldoCukup = async (jenisBaru: string, jumlahBaru: number, lama?: TransaksiLama) => {
+  const { saldo } = await ringkasan({});
+  const dihitung = lama ? lama.status === STATUS_TRANSAKSI_DISETUJUI : true;
+  const saldoTanpaLama = saldo - (lama && dihitung ? efek(lama.jenis, Number(lama.jumlah)) : 0);
+  const saldoBaru = saldoTanpaLama + (dihitung ? efek(jenisBaru, jumlahBaru) : 0);
+  if (saldoBaru < 0) {
+    throw new AppError(`Saldo tidak mencukupi. Saldo saat ini ${rupiah(saldoTanpaLama)}`, 400);
+  }
+};
+
+/* -------------------------- Tulis data --------------------------- */
+
 export const create = async (input: CreateTransaksiInput, actorId: number) => {
-  const baru = await db.orm.public.Transaksi.create({
-    ...input,
-    tanggal: keInstant(input.tanggal),
-    jumlah: String(input.jumlah),
-    dicatatOlehId: actorId,
-    status: STATUS_TRANSAKSI_DISETUJUI,
-    disetujuiOlehId: actorId,
-    disetujuiPada: sekarang(),
+  const baru = await serial(async () => {
+    await pastikanSaldoCukup(input.jenis, input.jumlah);
+    return db.orm.public.Transaksi.create({
+      ...input,
+      tanggal: keInstant(input.tanggal),
+      jumlah: String(input.jumlah),
+      dicatatOlehId: actorId,
+      status: STATUS_TRANSAKSI_DISETUJUI,
+      disetujuiOlehId: actorId,
+      disetujuiPada: sekarang(),
+    });
   });
   await auditAman(actorId, 'CREATE', 'Transaksi', baru.id, { jenis: input.jenis, jumlah: input.jumlah });
   return getById(baru.id);
 };
 
 export const update = async (id: number, input: UpdateTransaksiInput, actorId: number) => {
-  await getById(id);
   const { jumlah, tanggal, ...lain } = input;
-  await db.orm.public.Transaksi
-    .where({ id })
-    .update({
-      ...lain,
-      ...(tanggal ? { tanggal: keInstant(tanggal) } : {}),
-      ...(jumlah !== undefined ? { jumlah: String(jumlah) } : {}),
-    });
+  await serial(async () => {
+    const lama = await getById(id);
+    // input parsial: yang tidak dikirim memakai nilai lama
+    const jenisBaru = input.jenis ?? lama.jenis;
+    const jumlahBaru = jumlah !== undefined ? jumlah : Number(lama.jumlah);
+    await pastikanSaldoCukup(jenisBaru, jumlahBaru, lama);
+
+    await db.orm.public.Transaksi
+      .where({ id })
+      .update({
+        ...lain,
+        ...(tanggal ? { tanggal: keInstant(tanggal) } : {}),
+        ...(jumlah !== undefined ? { jumlah: String(jumlah) } : {}),
+      });
+  });
   await auditAman(actorId, 'UPDATE', 'Transaksi', id, { fields: Object.keys(input) });
   return getById(id);
 };
 
 export const remove = async (id: number, actorId: number) => {
-  await getById(id);
-  // Transaksi hasil iuran tidak boleh dihapus, supaya iuran tidak LUNAS tanpa catatan uang masuk
-  if (await db.orm.public.Iuran.where({ transaksiId: id }).first()) {
-    throw new AppError('Transaksi ini berasal dari pembayaran iuran dan tidak bisa dihapus', 409);
-  }
-  await db.orm.public.Transaksi.where({ id }).delete();
+  await serial(async () => {
+    const lama = await getById(id);
+    // Transaksi hasil iuran tidak boleh dihapus, supaya iuran tidak LUNAS tanpa catatan uang masuk
+    if (await db.orm.public.Iuran.where({ transaksiId: id }).first()) {
+      throw new AppError('Transaksi ini berasal dari pembayaran iuran dan tidak bisa dihapus', 409);
+    }
+    // Menghapus pemasukan tidak boleh membuat saldo negatif
+    if (lama.status === STATUS_TRANSAKSI_DISETUJUI && lama.jenis === 'PEMASUKAN') {
+      const { saldo } = await ringkasan({});
+      if (saldo - Number(lama.jumlah) < 0) {
+        throw new AppError(
+          `Transaksi tidak bisa dihapus karena saldo akan menjadi negatif. Saldo saat ini ${rupiah(saldo)}`,
+          400,
+        );
+      }
+    }
+    await db.orm.public.Transaksi.where({ id }).delete();
+  });
   await auditAman(actorId, 'DELETE', 'Transaksi', id);
 };

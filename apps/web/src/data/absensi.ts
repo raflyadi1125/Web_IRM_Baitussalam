@@ -36,6 +36,15 @@ export interface HasilScan {
   sudahAbsen: boolean;
 }
 
+export interface RiwayatAbsensi {
+  kegiatanId: number;
+  judul: string;
+  tanggalMulai: string;
+  status: StatusAbsen;
+  metode: MetodeAbsen;
+  waktuAbsen: string;
+}
+
 /* ---------- Koneksi ---------- */
 
 const API_URL: string = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:3000/api/v1";
@@ -169,7 +178,7 @@ export const getQrToken = async (kegiatanId: number): Promise<QrToken> => {
 
 /** Anggota: kirim isi QR hasil scan. Siapa anggotanya dibaca server dari JWT login. */
 export const scanAbsensi = async (token: string): Promise<HasilScan> => {
-  const r = await request<Partial<AbsensiRow>>("/absensi/scan", {
+  const r = await request<Partial<AbsensiRow> & { sudahAbsen?: boolean }>("/absensi/scan", {
     method: "POST",
     body: JSON.stringify({ token }),
   });
@@ -177,6 +186,19 @@ export const scanAbsensi = async (token: string): Promise<HasilScan> => {
     kegiatanId: r.kegiatanId ?? 0,
     status: dariBackend(r.status ?? "HADIR"),
     waktuAbsen: new Date(r.waktuHadir ?? Date.now()).toISOString(),
-    sudahAbsen: false,
+    sudahAbsen: r.sudahAbsen ?? false,
   };
+};
+
+/** Anggota: riwayat kehadiran milik sendiri (terbaru di atas). */
+export const getRiwayatSaya = async (): Promise<RiwayatAbsensi[]> => {
+  type Row = AbsensiRow & { kegiatan?: { id: number; judul: string; tanggalMulai: string } };
+  return keDaftar<Row>(await request<unknown>("/absensi/me")).map((r) => ({
+    kegiatanId: r.kegiatanId,
+    judul: r.kegiatan?.judul ?? `Kegiatan ${r.kegiatanId}`,
+    tanggalMulai: r.kegiatan?.tanggalMulai ?? r.waktuHadir,
+    status: dariBackend(r.status),
+    metode: r.metode === "QR" ? "qr" : "manual",
+    waktuAbsen: new Date(r.waktuHadir).toISOString(),
+  }));
 };

@@ -70,9 +70,9 @@ export default function QrAbsensi({ kegiatanId, isDark }: Props) {
       {/* Latar putih tetap, supaya QR terbaca di mode gelap */}
       <div className="rounded-3xl bg-white p-4 shadow-sm">
         {token ? (
-          <QRCodeSVG value={token} size={256} level="M" bgColor="#ffffff" fgColor="#10150c" />
+          <QRCodeSVG value={token} size={288} level="L" bgColor="#ffffff" fgColor="#10150c" />
         ) : (
-          <div className="grid h-64 w-64 place-items-center text-sm text-slate-400">
+          <div className="grid h-72 w-72 place-items-center text-sm text-slate-400">
             {error ? "QR belum tersedia" : "Memuat QR..."}
           </div>
         )}

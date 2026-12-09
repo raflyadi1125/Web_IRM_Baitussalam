@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { keDaftar, request } from "./absensi";
 
 /**
@@ -15,6 +15,7 @@ export interface Kegiatan {
   nama: string;
   tanggal: string; // YYYY-MM-DD
   waktu: string; // HH:mm
+  waktuSelesai?: string; // HH:mm, kosong = sampai 23.59
   lokasi: string;
   penanggungJawab: string;
   deskripsi: string;
@@ -54,21 +55,37 @@ interface Row {
   deskripsi?: string | null;
   lokasi?: string | null;
   tanggalMulai: string;
+  tanggalSelesai?: string | null;
   status: string;
 }
 
 const dua = (n: number) => String(n).padStart(2, "0");
+const jam = (d: Date) => `${dua(d.getHours())}:${dua(d.getMinutes())}`;
+
+const waktuMulai = (k: KegiatanInput) => new Date(`${k.tanggal}T${k.waktu || "00:00"}:00`);
+const waktuAkhir = (k: KegiatanInput) =>
+  new Date(`${k.tanggal}T${k.waktuSelesai ? `${k.waktuSelesai}:00` : "23:59:59"}`);
+
+/** Status mengikuti jam, kecuali kegiatan dibatalkan. */
+export function hitungStatus(k: KegiatanInput, sekarang = Date.now()): StatusKegiatan {
+  if (k.status === "Dibatalkan") return "Dibatalkan";
+  if (sekarang < waktuMulai(k).getTime()) return "Akan Datang";
+  if (sekarang < waktuAkhir(k).getTime()) return "Berlangsung";
+  return "Selesai";
+}
 
 /** Backend -> frontend. Penanggung jawab disimpan sebagai baris "PJ: nama" di awal deskripsi. */
 function dariRow(r: Row): Kegiatan {
   const d = new Date(r.tanggalMulai);
+  const akhir = r.tanggalSelesai ? new Date(r.tanggalSelesai) : null;
   const mentah = r.deskripsi ?? "";
   const m = mentah.match(/^PJ: ([^\n]*)\n?/);
   return {
     id: r.id,
     nama: r.judul,
     tanggal: `${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}`,
-    waktu: `${dua(d.getHours())}:${dua(d.getMinutes())}`,
+    waktu: jam(d),
+    waktuSelesai: akhir && jam(akhir) !== "23:59" ? jam(akhir) : "",
     lokasi: r.lokasi ?? "",
     penanggungJawab: m ? m[1] : "",
     deskripsi: m ? mentah.slice(m[0].length) : mentah,
@@ -85,8 +102,9 @@ function keBody(k: KegiatanInput) {
     judul: k.nama,
     deskripsi,
     lokasi: k.lokasi,
-    tanggalMulai: new Date(`${k.tanggal}T${k.waktu || "00:00"}:00`).toISOString(),
-    status: KE_BACKEND[k.status],
+    tanggalMulai: waktuMulai(k).toISOString(),
+    tanggalSelesai: waktuAkhir(k).toISOString(),
+    status: KE_BACKEND[hitungStatus(k)],
   };
 }
 
@@ -147,5 +165,13 @@ export function useKegiatan(): Kegiatan[] {
   useEffect(() => {
     if (!dimuat) void kegiatan.refresh().catch((err) => console.warn("Gagal memuat kegiatan:", err));
   }, []);
-  return data;
+
+  // Periksa jam tiap 5 detik supaya status berubah tanpa refresh halaman
+  const [sekarang, setSekarang] = useState(() => Date.now());
+  useEffect(() => {
+    const i = setInterval(() => setSekarang(Date.now()), 5000);
+    return () => clearInterval(i);
+  }, []);
+
+  return useMemo(() => data.map((k) => ({ ...k, status: hitungStatus(k, sekarang) })), [data, sekarang]);
 }

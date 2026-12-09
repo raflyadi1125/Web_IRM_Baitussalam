@@ -56,7 +56,6 @@ export default function Pengumuman() {
     setForm({ judul: p.judul, isi: p.isi, penting: p.penting });
     setShowForm(true);
     setError("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleDelete = async (id: number) => {
@@ -73,6 +72,7 @@ export default function Pengumuman() {
   const c = isDark
     ? {
         card: "border-white/10 bg-white/[0.04]",
+        modal: "border-white/10 bg-[#141811]",
         title: "text-white",
         text: "text-white/70",
         muted: "text-white/45",
@@ -89,6 +89,7 @@ export default function Pengumuman() {
       }
     : {
         card: "border-slate-200 bg-white shadow-sm",
+        modal: "border-slate-200 bg-white",
         title: "text-slate-900",
         text: "text-slate-600",
         muted: "text-slate-400",
@@ -137,7 +138,18 @@ export default function Pengumuman() {
 
       {/* Form */}
       {showForm && (
-        <form onSubmit={handleSubmit} noValidate className={`${card} space-y-4`}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm print:hidden"
+          onKeyDown={(e) => e.key === "Escape" && tutupForm()}
+        >
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          role="dialog"
+          aria-modal="true"
+          aria-label="Form pengumuman"
+          className={`max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-3xl border p-6 shadow-2xl ${c.modal}`}
+        >
           <h2 className={`text-lg font-semibold ${c.title}`}>
             {editId !== null ? "Edit Pengumuman" : "Buat Pengumuman"}
           </h2>
@@ -148,6 +160,7 @@ export default function Pengumuman() {
               </label>
               <input
                 id="pg-judul"
+                autoFocus
                 value={form.judul}
                 onChange={(e) => setForm({ ...form, judul: e.target.value })}
                 className={inputClass}
@@ -197,6 +210,7 @@ export default function Pengumuman() {
             </button>
           </div>
         </form>
+        </div>
       )}
 
       {/* Pencarian & filter */}

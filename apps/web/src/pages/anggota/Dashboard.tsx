@@ -1,83 +1,80 @@
-import { useMemo } from "react";
-import {
-  CalendarDays,
-  CalendarCheck,
-  Megaphone,
-  Wallet,
-  MapPin,
-  type LucideIcon,
-} from "lucide-react";
-// NOTE: sesuaikan path import ini dengan lokasi file dashboard Anda
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { CalendarDays, CalendarCheck, Megaphone, Wallet, MapPin, type LucideIcon } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext";
-
-interface Kegiatan {
-  id: number;
-  judul: string;
-  tanggal: string; // ISO date
-  lokasi: string;
-}
-
-interface Pengumuman {
-  id: number;
-  judul: string;
-  tanggal: string;
-  ringkasan: string;
-}
-
-// TODO: ganti dengan data dari API
-const kegiatanMendatang: Kegiatan[] = [
-  { id: 1, judul: "Rapat Bulanan Anggota", tanggal: "2026-11-12", lokasi: "Aula Utama" },
-  { id: 2, judul: "Bakti Sosial", tanggal: "2026-11-20", lokasi: "Desa Cibiru" },
-  { id: 3, judul: "Pelatihan Kepemimpinan", tanggal: "2026-12-03", lokasi: "Ruang Seminar" },
-];
-
-const pengumumanTerbaru: Pengumuman[] = [
-  {
-    id: 1,
-    judul: "Jadwal Rapat Bulan November",
-    tanggal: "2026-11-05",
-    ringkasan: "Rapat bulanan akan dilaksanakan pada 12 November. Harap hadir tepat waktu.",
-  },
-  {
-    id: 2,
-    judul: "Pembayaran Iuran Anggota",
-    tanggal: "2026-11-02",
-    ringkasan: "Iuran bulan ini dapat dibayarkan kepada bendahara paling lambat tanggal 15.",
-  },
-];
+import { useKegiatan } from "../../data/kegiatan";
+import { usePengumuman } from "../../data/pengumuman";
+import { request, keDaftar } from "../../data/absensi";
+import { iuranSaya, type IuranApi } from "../../services/keuanganApi";
 
 const formatTanggal = (iso: string) =>
-  new Date(iso).toLocaleDateString("id-ID", {
+  new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
 
-// Hanya untuk tampilan kotak tanggal (tidak mengubah data)
+// Hanya untuk tampilan kotak tanggal
 const bagianTanggal = (iso: string) => {
-  const d = new Date(iso);
+  const d = new Date(`${iso}T00:00:00`);
   return {
     hari: d.toLocaleDateString("id-ID", { day: "numeric" }),
     bulan: d.toLocaleDateString("id-ID", { month: "short" }),
   };
 };
 
+const TUJUH_HARI = 7 * 24 * 3600 * 1000;
+
 export default function Dashboard() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
-  const stats = useMemo(
-    () => [
-      { label: "Kegiatan Diikuti", value: 8, icon: CalendarCheck as LucideIcon },
-      { label: "Kegiatan Mendatang", value: kegiatanMendatang.length, icon: CalendarDays as LucideIcon },
-      { label: "Pengumuman Baru", value: pengumumanTerbaru.length, icon: Megaphone as LucideIcon },
-      { label: "Status Iuran", value: "Lunas", icon: Wallet as LucideIcon },
-    ],
-    []
+  const kegiatan = useKegiatan();
+  const pengumuman = usePengumuman();
+  const [hadir, setHadir] = useState<number | null>(null);
+  const [iuran, setIuran] = useState<IuranApi[] | null>(null);
+
+  useEffect(() => {
+    // Riwayat absensi milik anggota yang sedang login
+    request<unknown>("/absensi/me")
+      .then((r) => setHadir(keDaftar<{ status: string }>(r).filter((a) => a.status === "HADIR").length))
+      .catch(() => setHadir(null));
+    iuranSaya()
+      .then((r) => setIuran(r.data))
+      .catch(() => setIuran(null));
+  }, []);
+
+  const mendatang = useMemo(
+    () =>
+      kegiatan
+        .filter((k) => k.status === "Akan Datang" || k.status === "Berlangsung")
+        .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.waktu.localeCompare(b.waktu)),
+    [kegiatan]
   );
 
-  // Token warna sesuai tema (sama dengan dashboard admin)
+  const terbaru = useMemo(
+    () =>
+      [...pengumuman]
+        .sort((a, b) => Number(b.penting) - Number(a.penting) || b.tanggal.localeCompare(a.tanggal))
+        .slice(0, 3),
+    [pengumuman]
+  );
+
+  const pengumumanBaru = pengumuman.filter(
+    (p) => Date.now() - new Date(`${p.tanggal}T00:00:00`).getTime() <= TUJUH_HARI
+  ).length;
+
+  const belumBayar = iuran?.filter((i) => i.status === "BELUM_BAYAR").length ?? 0;
+  const statusIuran = iuran === null ? "-" : belumBayar === 0 ? "Lunas" : `${belumBayar} bulan belum bayar`;
+
+  const stats: { label: string; value: string | number; icon: LucideIcon; to?: string }[] = [
+    { label: "Kegiatan Diikuti", value: hadir ?? "-", icon: CalendarCheck },
+    { label: "Kegiatan Mendatang", value: mendatang.length, icon: CalendarDays, to: "/anggota/kegiatan" },
+    { label: "Pengumuman Baru", value: pengumumanBaru, icon: Megaphone, to: "/anggota/pengumuman" },
+    { label: "Status Iuran", value: statusIuran, icon: Wallet, to: "/anggota/kas" },
+  ];
+
   const c = isDark
     ? {
         card: "border-white/10 bg-white/[0.04]",
@@ -87,9 +84,11 @@ export default function Dashboard() {
         divider: "divide-white/10",
         iconWrap: "border-white/10 bg-white/[0.06] text-lime-300",
         dateTile: "border-lime-300/20 bg-lime-300/10 text-lime-300",
-        tag: "bg-white/[0.06] text-white/70",
         note: "border-white/10 bg-white/[0.03]",
         noteIcon: "bg-lime-300/15 text-lime-300",
+        live: "bg-lime-300/15 text-lime-300",
+        penting: "bg-rose-400/15 text-rose-300",
+        link: "text-lime-300",
       }
     : {
         card: "border-slate-200 bg-white shadow-sm",
@@ -99,104 +98,130 @@ export default function Dashboard() {
         divider: "divide-slate-100",
         iconWrap: "border-lime-200 bg-lime-50 text-lime-700",
         dateTile: "border-lime-200 bg-lime-50 text-lime-700",
-        tag: "bg-slate-100 text-slate-600",
         note: "border-slate-200 bg-slate-50",
         noteIcon: "bg-lime-100 text-lime-700",
+        live: "bg-lime-100 text-lime-800",
+        penting: "bg-red-100 text-red-700",
+        link: "text-lime-700",
       };
 
   const card = `rounded-3xl border p-6 ${c.card}`;
 
   return (
     <div className="space-y-5">
-      {/* Hero */}
       <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#1d2a16] via-[#121a0e] to-[#0c0f0b] px-6 py-8 text-white sm:px-10 sm:py-10">
         <div className="pointer-events-none absolute -right-20 top-1/2 h-80 w-80 -translate-y-1/2 rounded-full border-[28px] border-lime-300/[0.06]" />
         <div className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full bg-lime-300/10 blur-3xl" />
-
-        <h1 className="relative max-w-3xl text-2xl font-semibold tracking-tight sm:text-4xl">
-          Dashboard Anggota
-        </h1>
+        <h1 className="relative max-w-3xl text-2xl font-semibold tracking-tight sm:text-4xl">Dashboard Anggota</h1>
         <p className="relative mt-3 max-w-3xl text-base leading-relaxed text-white/70 sm:text-lg">
           Selamat datang kembali! Berikut ringkasan aktivitas Anda.
         </p>
       </section>
 
-      {/* Statistik */}
       <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map(({ label, value, icon: Icon }) => (
-          <div key={label} className={`${card} min-w-0`}>
-            <div className="flex items-start justify-between gap-3">
-              <p className={`text-sm font-medium ${c.text}`}>{label}</p>
-              <span
-                className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border ${c.iconWrap}`}
-              >
-                <Icon className="h-5 w-5" />
-              </span>
+        {stats.map(({ label, value, icon: Icon, to }) => {
+          const isi = (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <p className={`text-sm font-medium ${c.text}`}>{label}</p>
+                <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border ${c.iconWrap}`}>
+                  <Icon className="h-5 w-5" />
+                </span>
+              </div>
+              <p className={`mt-4 truncate text-2xl font-semibold tracking-tight ${c.title}`} title={String(value)}>
+                {value}
+              </p>
+            </>
+          );
+          return to ? (
+            <Link key={label} to={to} className={`${card} block min-w-0 transition-colors hover:border-lime-400/60`}>
+              {isi}
+            </Link>
+          ) : (
+            <div key={label} className={`${card} min-w-0`}>
+              {isi}
             </div>
-            <p
-              className={`mt-4 whitespace-nowrap text-3xl font-semibold tracking-tight ${c.title}`}
-            >
-              {value}
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
-        {/* Kegiatan mendatang */}
         <div className={card}>
-          <h2 className={`text-lg font-semibold ${c.title}`}>Kegiatan Mendatang</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className={`text-lg font-semibold ${c.title}`}>Kegiatan Mendatang</h2>
+            <Link to="/anggota/kegiatan" className={`text-sm font-semibold ${c.link}`}>
+              Lihat semua
+            </Link>
+          </div>
 
-          <ul className={`mt-5 divide-y ${c.divider}`}>
-            {kegiatanMendatang.map((k) => {
-              const t = bagianTanggal(k.tanggal);
-              return (
-                <li key={k.id} className="flex items-center gap-4 py-4">
-                  <div
-                    className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border ${c.dateTile}`}
-                  >
-                    <span className="text-lg font-semibold leading-none">{t.hari}</span>
-                    <span className="mt-0.5 text-[11px]">{t.bulan}</span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className={`truncate font-medium ${c.title}`}>{k.judul}</p>
-                    <p
-                      className={`mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm ${c.muted}`}
+          {mendatang.length === 0 ? (
+            <p className={`mt-5 text-sm ${c.muted}`}>Belum ada kegiatan mendatang.</p>
+          ) : (
+            <ul className={`mt-5 divide-y ${c.divider}`}>
+              {mendatang.slice(0, 4).map((k) => {
+                const t = bagianTanggal(k.tanggal);
+                return (
+                  <li key={k.id} className="flex items-center gap-4 py-4">
+                    <div
+                      className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border ${c.dateTile}`}
                     >
-                      <span className="inline-flex items-center gap-1.5">
-                        <CalendarDays className="h-4 w-4" /> {formatTanggal(k.tanggal)}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="h-4 w-4" /> {k.lokasi}
-                      </span>
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                      <span className="text-lg font-semibold leading-none">{t.hari}</span>
+                      <span className="mt-0.5 text-[11px]">{t.bulan}</span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className={`truncate font-medium ${c.title}`}>
+                        {k.nama}
+                        {k.status === "Berlangsung" && (
+                          <span className={`ml-2 rounded-full px-2.5 py-0.5 text-xs font-semibold ${c.live}`}>
+                            Berlangsung
+                          </span>
+                        )}
+                      </p>
+                      <p className={`mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm ${c.muted}`}>
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarDays className="h-4 w-4" /> {formatTanggal(k.tanggal)}
+                          {k.waktu && ` • ${k.waktu}`}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin className="h-4 w-4" /> {k.lokasi}
+                        </span>
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
 
-        {/* Pengumuman terbaru */}
         <div className={card}>
           <div className="flex items-center gap-3">
-            <span
-              className={`grid h-10 w-10 place-items-center rounded-full ${c.noteIcon}`}
-            >
+            <span className={`grid h-10 w-10 place-items-center rounded-full ${c.noteIcon}`}>
               <Megaphone className="h-5 w-5" />
             </span>
             <h2 className={`text-lg font-semibold ${c.title}`}>Pengumuman Terbaru</h2>
           </div>
 
-          <div className="mt-5 space-y-3">
-            {pengumumanTerbaru.map((p) => (
-              <div key={p.id} className={`rounded-2xl border p-4 ${c.note}`}>
-                <p className={`font-medium ${c.title}`}>{p.judul}</p>
-                <p className={`mt-0.5 text-xs ${c.muted}`}>{formatTanggal(p.tanggal)}</p>
-                <p className={`mt-2 text-sm ${c.text}`}>{p.ringkasan}</p>
-              </div>
-            ))}
-          </div>
+          {terbaru.length === 0 ? (
+            <p className={`mt-5 text-sm ${c.muted}`}>Belum ada pengumuman.</p>
+          ) : (
+            <div className="mt-5 space-y-3">
+              {terbaru.map((p) => (
+                <div key={p.id} className={`rounded-2xl border p-4 ${c.note}`}>
+                  <p className={`font-medium ${c.title}`}>
+                    {p.judul}
+                    {p.penting && (
+                      <span className={`ml-2 rounded-full px-2.5 py-0.5 text-xs font-semibold ${c.penting}`}>
+                        Penting
+                      </span>
+                    )}
+                  </p>
+                  <p className={`mt-0.5 text-xs ${c.muted}`}>{formatTanggal(p.tanggal)}</p>
+                  <p className={`mt-2 line-clamp-2 text-sm ${c.text}`}>{p.isi}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>
