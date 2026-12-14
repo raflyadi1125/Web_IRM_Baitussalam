@@ -12,16 +12,16 @@ const parseBulan = (s: string) => {
   return { tahun, bulan };
 };
 
-// Data iuran beserta nama anggota dan pembayaran online yang masih berjalan
+// Data iuran beserta nama anggota dan pembayaran terbaru (berjalan atau ditolak)
 const denganRelasi = () =>
   db.orm.public.Iuran
     .include('user', (u) => u.select('id', 'nama'))
     .include('pembayaran', (p) =>
       p
-        .where((x) => x.status.in(['PENDING', 'DIBAYAR']))
+        .where((x) => x.status.in(['PENDING', 'DIBAYAR', 'DITOLAK']))
         .orderBy((x) => x.id.desc())
         .limit(1)
-        .select('orderId', 'status'),
+        .select('orderId', 'status', 'catatan'),
     );
 
 export const list = (q: { bulan?: string; userId?: number; status?: 'BELUM' | 'LUNAS' }) => {

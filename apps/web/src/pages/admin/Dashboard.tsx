@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import {
   Plus,
   Sparkles,
   Users,
   Wallet,
   CalendarDays,
-  Box,
+  UserCheck,
   Megaphone,
   Clock,
   MapPin,
@@ -16,7 +17,8 @@ import {
 } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
-import { KATEGORI, keuangan, ringkasan, useTransaksi, type Jenis } from "../../data/keuangan";
+import type { ApiError } from "../../services/api";
+import { ringkasanDashboard, type DashboardSummary } from "../../services/dashboardApi";
 import {
   DAFTAR_STATUS,
   kegiatan,
@@ -42,19 +44,7 @@ const FILTERS: FilterAgenda[] = ["Semua", "Akan Datang", "Berlangsung"];
 /** Data yang dikirim form "Tambah Kegiatan Baru" (sama dengan form di halaman Kegiatan) */
 export type NewActivity = KegiatanInput;
 
-/** Data yang dikirim form "Catat Kas Masuk" / "Catat Kas Keluar" */
-export interface NewCash {
-  jenis: Jenis;
-  keterangan: string;
-  kategori: string;
-  jumlah: number;
-  tanggal: string; // yyyy-mm-dd
-}
 
-const ANNOUNCEMENTS = [
-  { title: "Rapat Persiapan Maulid", body: "Seluruh pengurus diharapkan hadir Ahad ini ba'da Ashar." },
-  { title: "Pengumpulan Infaq Pembangunan", body: "Kas khusus dibuka sampai akhir bulan." },
-];
 
 /* ---------- Helper ---------- */
 
@@ -386,117 +376,50 @@ function ActivityForm({
   );
 }
 
-/* ---------- Form Catat Kas Masuk / Keluar ---------- */
 
-function CashForm({
-  c,
-  jenis,
-  onSubmit,
-  onCancel,
-}: {
-  c: Tokens;
-  jenis: Jenis;
-  onSubmit: (data: NewCash) => void;
-  onCancel: () => void;
-}) {
-  const isMasuk = jenis === "Pemasukan";
-  const [keterangan, setKeterangan] = useState("");
-  const [kategori, setKategori] = useState(KATEGORI[jenis][0]);
-  const [jumlah, setJumlah] = useState("");
-  const [tanggal, setTanggal] = useState(todayISO());
-  const [errors, setErrors] = useState<Partial<Record<"keterangan" | "jumlah" | "tanggal", string>>>({});
-
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const nominal = Number(jumlah);
-    const next: typeof errors = {};
-    if (!keterangan.trim()) next.keterangan = "Keterangan wajib diisi.";
-    if (!jumlah || !Number.isFinite(nominal) || nominal <= 0) next.jumlah = "Jumlah harus lebih dari 0.";
-    if (!tanggal) next.tanggal = "Tanggal wajib diisi.";
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
-    onSubmit({ jenis, keterangan: keterangan.trim(), kategori, jumlah: nominal, tanggal });
-  };
-
-  return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-4">
-      <Field label="Keterangan" htmlFor="cash-ket" error={errors.keterangan} c={c}>
-        <input
-          id="cash-ket"
-          type="text"
-          autoFocus
-          placeholder={isMasuk ? "Mis. Infaq Jumat, iuran anggota" : "Mis. Konsumsi rapat, cetak banner"}
-          value={keterangan}
-          onChange={(e) => setKeterangan(e.target.value)}
-          className={inputCls(c, Boolean(errors.keterangan))}
-        />
-      </Field>
-
-      <Field label="Kategori" htmlFor="cash-kategori" c={c}>
-        <select
-          id="cash-kategori"
-          value={kategori}
-          onChange={(e) => setKategori(e.target.value)}
-          className={inputCls(c, false)}
-        >
-          {KATEGORI[jenis].map((k) => (
-            <option key={k} value={k}>
-              {k}
-            </option>
-          ))}
-        </select>
-      </Field>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Jumlah (Rp)" htmlFor="cash-jumlah" error={errors.jumlah} c={c}>
-          <input
-            id="cash-jumlah"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            placeholder="100000"
-            value={jumlah}
-            onChange={(e) => setJumlah(e.target.value)}
-            className={inputCls(c, Boolean(errors.jumlah))}
-          />
-        </Field>
-        <Field label="Tanggal" htmlFor="cash-tanggal" error={errors.tanggal} c={c}>
-          <input
-            id="cash-tanggal"
-            type="date"
-            value={tanggal}
-            onChange={(e) => setTanggal(e.target.value)}
-            className={inputCls(c, Boolean(errors.tanggal))}
-          />
-        </Field>
-      </div>
-
-      <FormActions c={c} submitLabel={isMasuk ? "Simpan Kas Masuk" : "Simpan Kas Keluar"} onCancel={onCancel} />
-    </form>
-  );
-}
+const tanggalPanjang = (iso: string) =>
+  new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
 /* ---------- Dashboard ---------- */
 
 interface DashboardAdminProps {
-  /** Dipanggil setelah kegiatan baru disimpan (mis. untuk kirim ke API) */
+  /** Dipanggil setelah kegiatan baru disimpan (mis. untuk kebutuhan lain di luar halaman ini) */
   onActivityAdded?: (data: NewActivity) => void;
-  /** Dipanggil setelah kas masuk/keluar disimpan (mis. untuk kirim ke API) */
-  onCashAdded?: (data: NewCash) => void;
 }
 
-export default function DashboardAdmin({ onActivityAdded, onCashAdded }: DashboardAdminProps) {
+export default function DashboardAdmin({ onActivityAdded }: DashboardAdminProps) {
   const [filter, setFilter] = useState<FilterAgenda>("Semua");
-  const [modal, setModal] = useState<"kegiatan" | "kas" | "kasKeluar" | null>(null);
+  const [modal, setModal] = useState<"kegiatan" | null>(null);
   const [notice, setNotice] = useState("");
+  const [gagal, setGagal] = useState("");
 
-  // Data keuangan diambil dari keuangan.ts (sama persis dengan halaman Keuangan)
-  const transaksi = useTransaksi();
+  // Ringkasan dari API (GET /dashboard): anggota aktif, saldo, kehadiran, pengumuman terbaru
+  const [ringkasan, setRingkasan] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorApi, setErrorApi] = useState("");
+
+  useEffect(() => {
+    let batal = false;
+    ringkasanDashboard()
+      .then((res) => {
+        if (!batal) setRingkasan(res.data);
+      })
+      .catch((e) => {
+        if (!batal) setErrorApi((e as ApiError).message);
+      })
+      .finally(() => {
+        if (!batal) setLoading(false);
+      });
+    return () => {
+      batal = true;
+    };
+  }, []);
+
+  // "..." saat memuat, "-" bila gagal
+  const tampil = (nilai: string) => (loading ? "..." : errorApi || !ringkasan ? "-" : nilai);
+
+  // Data kegiatan dari backend lewat kegiatan.ts (sama persis dengan halaman Kegiatan)
   const bulanIni = todayISO().slice(0, 7);
-  const { saldo } = ringkasan(transaksi);
-  const { totalMasuk: pemasukan, totalKeluar: pengeluaran } = ringkasan(transaksi, bulanIni);
-
-  // Data kegiatan diambil dari kegiatan.ts (sama persis dengan halaman Kegiatan)
   const semuaKegiatan = useKegiatan();
   const belumSelesai = (s: StatusKegiatan) => s === "Akan Datang" || s === "Berlangsung";
   const agendaTerdekat = semuaKegiatan
@@ -517,45 +440,43 @@ export default function DashboardAdmin({ onActivityAdded, onCashAdded }: Dashboa
     return () => window.clearTimeout(t);
   }, [notice]);
 
-  const closeModal = () => setModal(null);
-
-  const handleAddActivity = (data: NewActivity) => {
-    // Disimpan ke kegiatan.ts, langsung muncul di halaman Kegiatan
-    kegiatan.add(data);
+  const closeModal = () => {
     setModal(null);
-    setNotice("Kegiatan baru berhasil ditambahkan.");
-    onActivityAdded?.(data);
+    setGagal("");
   };
 
-  const handleAddCash = (data: NewCash) => {
-    // Disimpan sebagai transaksi (Pemasukan / Pengeluaran), langsung muncul di halaman Keuangan
-    keuangan.add({
-      tanggal: data.tanggal,
-      keterangan: data.keterangan,
-      kategori: data.kategori,
-      jenis: data.jenis,
-      jumlah: data.jumlah,
-    });
-    setModal(null);
-    setNotice(
-      `${data.jenis === "Pemasukan" ? "Kas masuk" : "Kas keluar"} ${formatRupiah(data.jumlah)} berhasil dicatat.`,
-    );
-    onCashAdded?.(data);
+  const handleAddActivity = async (data: NewActivity) => {
+    setGagal("");
+    try {
+      // Disimpan ke backend, langsung muncul di halaman Kegiatan
+      await kegiatan.add(data);
+      setModal(null);
+      setNotice("Kegiatan baru berhasil ditambahkan.");
+      onActivityAdded?.(data);
+    } catch (err) {
+      setGagal(err instanceof Error ? err.message : "Gagal menyimpan kegiatan.");
+    }
   };
+
+  const keuangan = ringkasan?.keuangan;
+  const absensi = ringkasan?.absensi;
+  const totalAbsensi = absensi ? absensi.HADIR + absensi.IZIN + absensi.SAKIT + absensi.ALPA : 0;
 
   const stats: StatCard[] = [
     {
       label: "Total Anggota Aktif",
-      value: "128",
-      sub: "72 Remaja Putra, 56 Putri",
-      badge: "▲ +12% bln ini",
+      value: tampil(String(ringkasan?.anggotaAktif ?? 0)),
+      sub: "Anggota berstatus aktif",
+      badge: "Aktif",
       icon: Users,
     },
     {
       label: "Saldo Kas IRMA",
-      value: formatKas(saldo),
-      sub: `Masuk bln ini: ${formatRupiah(pemasukan)} · Keluar: ${formatRupiah(pengeluaran)}`,
-      badge: saldo >= 0 ? "Surplus" : "Defisit",
+      value: tampil(keuangan ? formatKas(keuangan.saldo) : "-"),
+      sub: keuangan
+        ? `Total masuk: ${formatRupiah(keuangan.pemasukan)} · Keluar: ${formatRupiah(keuangan.pengeluaran)}`
+        : "Data keuangan tidak tersedia",
+      badge: keuangan ? (keuangan.saldo >= 0 ? "Surplus" : "Defisit") : "-",
       icon: Wallet,
     },
     {
@@ -566,15 +487,16 @@ export default function DashboardAdmin({ onActivityAdded, onCashAdded }: Dashboa
       icon: CalendarDays,
     },
     {
-      label: "Inventaris Pemuda",
-      value: "42 Item",
-      sub: "Sound system, alat hadroh, dll",
-      badge: "98% Baik",
-      icon: Box,
+      label: "Kehadiran Kegiatan",
+      value: tampil(`${absensi?.persentaseKehadiran ?? 0}%`),
+      sub: `${absensi?.HADIR ?? 0} hadir dari ${totalAbsensi} catatan absensi`,
+      badge: `${(absensi?.IZIN ?? 0) + (absensi?.SAKIT ?? 0)} izin/sakit`,
+      icon: UserCheck,
     },
   ];
 
   const filtered = agendaTerdekat.filter((k) => filter === "Semua" || k.status === filter);
+  const pengumuman = ringkasan?.pengumumanTerbaru ?? [];
 
   const card = `rounded-3xl border p-6 ${c.card}`;
 
@@ -608,24 +530,21 @@ export default function DashboardAdmin({ onActivityAdded, onCashAdded }: Dashboa
             <Plus className="h-4 w-4" />
             Tambah Kegiatan Baru
           </button>
-          <button
-            type="button"
-            onClick={() => setModal("kas")}
+          <Link
+            to="/admin/pengumuman"
             className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-6 py-3 text-sm font-semibold text-white transition-colors hover:border-lime-300/40 hover:text-lime-300"
           >
-            <Plus className="h-4 w-4" />
-            Catat Kas Masuk
-          </button>
-          <button
-            type="button"
-            onClick={() => setModal("kasKeluar")}
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-6 py-3 text-sm font-semibold text-white transition-colors hover:border-red-300/40 hover:text-red-300"
-          >
-            <Plus className="h-4 w-4" />
-            Catat Kas Keluar
-          </button>
+            <Megaphone className="h-4 w-4" />
+            Kelola Pengumuman
+          </Link>
         </div>
       </section>
+
+      {errorApi && (
+        <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm ${c.card} ${c.fieldError}`}>
+          Gagal memuat ringkasan dashboard: {errorApi}
+        </p>
+      )}
 
       {/* Kartu statistik */}
       <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -742,32 +661,30 @@ export default function DashboardAdmin({ onActivityAdded, onCashAdded }: Dashboa
           </div>
 
           <div className="mt-5 space-y-3">
-            {ANNOUNCEMENTS.map((n) => (
-              <div
-                key={n.title}
-                className={`rounded-2xl border p-4 ${c.note}`}
-              >
-                <p className={`font-medium ${c.title}`}>{n.title}</p>
-                <p className={`mt-1 text-sm ${c.text}`}>{n.body}</p>
+            {pengumuman.map((n) => (
+              <div key={n.id} className={`rounded-2xl border p-4 ${c.note}`}>
+                <p className={`font-medium ${c.title}`}>{n.judul}</p>
+                <p className={`mt-1 text-sm ${c.muted}`}>{tanggalPanjang(n.createdAt)}</p>
               </div>
             ))}
+            {loading && <p className={`py-4 text-center text-sm ${c.muted}`}>Memuat data...</p>}
+            {!loading && pengumuman.length === 0 && (
+              <p className={`py-4 text-center text-sm ${c.muted}`}>
+                {errorApi ? "Data tidak dapat dimuat." : "Belum ada pengumuman."}
+              </p>
+            )}
           </div>
         </div>
       </section>
 
       {/* Modal: Tambah Kegiatan */}
       <Modal open={modal === "kegiatan"} title="Tambah Kegiatan Baru" onClose={closeModal} c={c}>
-        <ActivityForm c={c} onSubmit={handleAddActivity} onCancel={closeModal} />
-      </Modal>
-
-      {/* Modal: Catat Kas Masuk */}
-      <Modal open={modal === "kas"} title="Catat Kas Masuk" onClose={closeModal} c={c}>
-        <CashForm c={c} jenis="Pemasukan" onSubmit={handleAddCash} onCancel={closeModal} />
-      </Modal>
-
-      {/* Modal: Catat Kas Keluar */}
-      <Modal open={modal === "kasKeluar"} title="Catat Kas Keluar" onClose={closeModal} c={c}>
-        <CashForm c={c} jenis="Pengeluaran" onSubmit={handleAddCash} onCancel={closeModal} />
+        {gagal && (
+          <p role="alert" className={`mb-3 text-sm ${c.fieldError}`}>
+            {gagal}
+          </p>
+        )}
+        <ActivityForm c={c} onSubmit={(d) => void handleAddActivity(d)} onCancel={closeModal} />
       </Modal>
 
       {/* Notifikasi berhasil */}

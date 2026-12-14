@@ -1,11 +1,19 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { authenticate } from '../../middlewares/auth.middleware';
 import { requireRole } from '../../middlewares/role.middleware';
 import { validate } from '../../middlewares/validate.middleware';
 import { PERMISSIONS } from '../../shared/constants/permissions';
+import { BATAS_UKURAN, TIPE_DIIZINKAN } from './bukti.storage';
 import * as controller from './pembayaran.controller';
 import { ROLE_BENDAHARA } from './pembayaran.constants';
-import { iuranParam, manualSchema, notifikasiSchema, orderParam, tolakSchema } from './pembayaran.validation';
+import {
+  buktiQuery,
+  iuranParam,
+  manualSchema,
+  notifikasiSchema,
+  orderParam,
+  tolakSchema,
+} from './pembayaran.validation';
 
 const router = Router();
 
@@ -18,7 +26,17 @@ router.use(authenticate);
 router.post('/iuran/:iuranId/bayar', validate({ params: iuranParam }), controller.mulaiBayar);
 router.get('/order/:orderId', validate({ params: orderParam }), controller.status);
 
-// Konfirmasi pembayaran QRIS: HANYA bendahara (admin dan sekretaris tidak bisa melihat)
+// Anggota: unggah foto bukti. Isi file dikirim apa adanya (bukan multipart); jenis metode lewat query ?metode=
+router.post(
+  '/iuran/:iuranId/bukti',
+  express.raw({ type: TIPE_DIIZINKAN, limit: BATAS_UKURAN }),
+  validate({ params: iuranParam, query: buktiQuery }),
+  controller.unggahBukti,
+);
+// Foto bukti: pemilik pembayaran dan role keuangan (dicek di service)
+router.get('/order/:orderId/bukti', validate({ params: orderParam }), controller.bukti);
+
+// Konfirmasi pembayaran: HANYA bendahara (admin dan sekretaris tidak bisa melihat)
 router.get('/konfirmasi', requireRole(ROLE_BENDAHARA), controller.daftarKonfirmasi);
 router.post('/konfirmasi/:orderId/setuju', requireRole(ROLE_BENDAHARA), validate({ params: orderParam }), controller.setujui);
 router.post(

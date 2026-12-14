@@ -23,3 +23,18 @@ export const remove = asyncHandler(async (req, res) => {
   await service.remove(Number(req.params.id), req.user!.id);
   sendSuccess(res, null);
 });
+
+/* ---------- Profil sendiri ---------- */
+
+export const getMe = asyncHandler(async (req, res) => {
+  sendSuccess(res, await service.getById(req.user!.id));
+});
+
+export const updateMe = asyncHandler(async (req, res) => {
+  sendSuccess(res, await service.updateMe(req.user!.id, req.body));
+});
+
+export const changePassword = asyncHandler(async (req, res) => {
+  await service.changePassword(req.user!.id, req.body);
+  sendSuccess(res, null);
+});

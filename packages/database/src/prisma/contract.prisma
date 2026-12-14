@@ -346,6 +346,8 @@ model Pembayaran {
   snapToken        String?
   redirectUrl      String?
   metodeGateway    String? // payment_type dari Midtrans
+  buktiFile        String? // nama file foto bukti di folder server
+  buktiMime        String? // jenis file: image/jpeg, image/png, image/webp
   paidAt           DateTime?
   dikonfirmasiPada DateTime?
   catatan          String?

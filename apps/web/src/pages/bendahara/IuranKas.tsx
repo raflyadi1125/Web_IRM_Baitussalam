@@ -1,7 +1,8 @@
-// Simpan sebagai: apps/web/src/pages/bendahara/IuranKas.tsx (file baru)
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Clock, Plus } from "lucide-react";
+import { CheckCircle2, Clock, Eye, Plus } from "lucide-react";
+import PanelKonfirmasi from "../../components/pembayaran/PanelKonfirmasi";
 import { useTheme } from "../../contexts/ThemeContext";
+import { useKonfirmasiPembayaran } from "../../hooks/useKonfirmasiPembayaran";
 import type { ApiError } from "../../services/api";
 import { generateIuran, listIuran, type IuranApi } from "../../services/keuanganApi";
 import { catatManual } from "../../services/pembayaran";
@@ -26,6 +27,11 @@ export default function IuranKasBendahara() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
+  // indeks pembayaran yang sedang ditinjau di panel; null = panel tertutup
+  const [panelIndex, setPanelIndex] = useState<number | null>(null);
+
+  // Antrean pembayaran yang menunggu konfirmasi (halaman ini hanya untuk bendahara)
+  const { items: antrean, total: totalAntrean, muat: muatAntrean } = useKonfirmasiPembayaran(true);
 
   const muat = useCallback(async () => {
     setLoading(true);
@@ -43,6 +49,11 @@ export default function IuranKasBendahara() {
   useEffect(() => {
     void muat();
   }, [muat]);
+
+  const tutupPanel = useCallback(() => setPanelIndex(null), []);
+  const selesaiKonfirmasi = useCallback(async () => {
+    await Promise.all([muat(), muatAntrean()]);
+  }, [muat, muatAntrean]);
 
   const buatTagihan = async (e: FormEvent) => {
     e.preventDefault();
@@ -74,6 +85,12 @@ export default function IuranKasBendahara() {
     } finally {
       setBusyId(null);
     }
+  };
+
+  // Buka panel pada pembayaran milik iuran tertentu
+  const tinjau = (iuranId: number) => {
+    const idx = antrean.findIndex((k) => k.iuran.id === iuranId);
+    setPanelIndex(idx >= 0 ? idx : 0);
   };
 
   const c = isDark
@@ -117,12 +134,26 @@ export default function IuranKasBendahara() {
         <div className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full bg-lime-300/10 blur-3xl" />
         <h1 className="relative text-2xl font-semibold tracking-tight sm:text-4xl">Iuran Kas</h1>
         <p className="relative mt-3 max-w-3xl text-base leading-relaxed text-white/70 sm:text-lg">
-          Buat tagihan bulanan dan catat pembayaran tunai atau transfer. Pembayaran online dikonfirmasi lewat notifikasi.
+          Buat tagihan bulanan, tinjau bukti pembayaran dari anggota, dan catat pembayaran tunai atau transfer.
         </p>
       </section>
 
       {error && <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm ${c.card} ${c.err}`}>{error}</p>}
       {info && <p className={`rounded-2xl border px-4 py-3 text-sm ${c.card} ${c.good}`}>{info}</p>}
+
+      {totalAntrean > 0 && (
+        <section className={`flex flex-wrap items-center justify-between gap-3 rounded-3xl border p-5 ${c.card}`}>
+          <div className="flex items-center gap-3">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${c.wait}`}>
+              <Clock className="h-3.5 w-3.5" /> {totalAntrean} menunggu konfirmasi
+            </span>
+            <p className={`text-sm ${c.text}`}>Periksa foto bukti, lalu setujui atau tolak.</p>
+          </div>
+          <button type="button" onClick={() => setPanelIndex(0)} className={`inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-semibold transition-colors ${c.btn}`}>
+            <Eye className="h-4 w-4" /> Tinjau pembayaran
+          </button>
+        </section>
+      )}
 
       <section className={`rounded-3xl border p-6 ${c.card}`}>
         <h2 className={`mb-4 text-base font-semibold ${c.title}`}>Buat tagihan bulanan</h2>
@@ -188,6 +219,11 @@ export default function IuranKasBendahara() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-5 py-4 text-right">
+                        {menunggu && (
+                          <button type="button" onClick={() => tinjau(i.id)} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${c.ghost}`}>
+                            <Eye className="h-3.5 w-3.5" /> Tinjau bukti
+                          </button>
+                        )}
                         {i.status === "BELUM_BAYAR" && !menunggu && (
                           <>
                             <button type="button" disabled={busyId === i.id} onClick={() => void catat(i, "TUNAI")} className={`mr-2 rounded-full border px-3 py-1.5 text-xs font-semibold disabled:opacity-60 ${c.ghost}`}>
@@ -207,6 +243,10 @@ export default function IuranKasBendahara() {
           </table>
         </div>
       </section>
+
+      {panelIndex !== null && antrean.length > 0 && (
+        <PanelKonfirmasi items={antrean} mulaiDari={panelIndex} onTutup={tutupPanel} onSelesai={selesaiKonfirmasi} />
+      )}
     </div>
   );
 }

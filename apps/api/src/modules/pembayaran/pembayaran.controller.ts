@@ -1,6 +1,7 @@
 import { asyncHandler, sendSuccess } from '../../shared/utils/response';
 import * as service from './pembayaran.service';
 import type { MidtransNotification } from './midtrans.service';
+import type { MetodeBukti } from './pembayaran.validation';
 
 export const mulaiBayar = asyncHandler(async (req, res) =>
   sendSuccess(res, await service.mulaiBayar(Number(req.params.iuranId), req.user!), 201),
@@ -25,3 +26,20 @@ export const setujui = asyncHandler(async (req, res) =>
 export const tolak = asyncHandler(async (req, res) =>
   sendSuccess(res, await service.tolak(String(req.params.orderId), req.body, req.user!.id)),
 );
+
+/** Anggota mengunggah foto bukti. Isi file (Buffer) dibaca oleh express.raw di route. */
+export const unggahBukti = asyncHandler(async (req, res) =>
+  sendSuccess(
+    res,
+    await service.unggahBukti(Number(req.params.iuranId), req.user!, req.query.metode as MetodeBukti, req.body),
+    201,
+  ),
+);
+
+/** Mengirim file foto bukti; hanya untuk pemilik dan role keuangan. */
+export const bukti = asyncHandler(async (req, res) => {
+  const { path, mime } = await service.fileBukti(String(req.params.orderId), req.user!);
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.sendFile(path);
+});

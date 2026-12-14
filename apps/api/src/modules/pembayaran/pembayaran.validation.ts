@@ -26,3 +26,8 @@ export type ManualInput = z.infer<typeof manualSchema>;
 
 export const tolakSchema = z.object({ catatan: z.string().trim().min(3, 'Alasan penolakan wajib diisi').max(300) });
 export type TolakInput = z.infer<typeof tolakSchema>;
+
+/** Metode yang dipilih anggota saat mengunggah foto bukti (dikirim lewat query string). */
+export const METODE_BUKTI = ['QRIS', 'EWALLET', 'TRANSFER', 'TUNAI'] as const;
+export const buktiQuery = z.object({ metode: z.enum(METODE_BUKTI) });
+export type MetodeBukti = (typeof METODE_BUKTI)[number];

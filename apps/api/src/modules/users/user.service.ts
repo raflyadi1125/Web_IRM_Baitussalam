@@ -1,9 +1,15 @@
 import { all, and, db, or } from '../../config/database';
 import { AppError } from '../../shared/errors/app-error';
 import { buildMeta } from '../../shared/utils/pagination';
-import { hashPassword } from '../../shared/utils/password';
+import { comparePassword, hashPassword } from '../../shared/utils/password';
 import { logAudit } from '../audit/audit.service';
-import type { CreateUserInput, ListUserQuery, UpdateUserInput } from './user.validation';
+import type {
+  ChangePasswordInput,
+  CreateUserInput,
+  ListUserQuery,
+  UpdateMeInput,
+  UpdateUserInput,
+} from './user.validation';
 
 // Field yang boleh keluar ke klien (tanpa password).
 const publicFields = ['id', 'nama', 'email', 'noHp', 'alamat', 'fotoUrl', 'role', 'status', 'createdAt'] as const;
@@ -71,4 +77,39 @@ export const remove = async (id: number, actorId: number) => {
   const removed = await db.orm.public.User.where({ id }).delete();
   if (!removed) throw new AppError('User tidak ditemukan', 404);
   await logAudit(actorId, 'DELETE', 'User', id);
+};
+
+/* ---------- Profil sendiri ---------- */
+
+/** Hanya nama, noHp, alamat. Role/status/email sengaja tidak bisa diubah dari sini. */
+export const updateMe = async (userId: number, input: UpdateMeInput) => {
+  const data: UpdateMeInput = {};
+  if (input.nama !== undefined) data.nama = input.nama;
+  if (input.noHp !== undefined) data.noHp = input.noHp;
+  if (input.alamat !== undefined) data.alamat = input.alamat;
+  if (Object.keys(data).length === 0) throw new AppError('Tidak ada data yang diubah', 400);
+
+  const user = await db.orm.public.User.where({ id: userId })
+    .select(...publicFields)
+    .update(data);
+  if (!user) throw new AppError('User tidak ditemukan', 404);
+
+  await logAudit(userId, 'UPDATE_PROFIL', 'User', userId, { fields: Object.keys(data) });
+  return user;
+};
+
+export const changePassword = async (userId: number, { passwordLama, passwordBaru }: ChangePasswordInput) => {
+  const user = await db.orm.public.User.where({ id: userId }).first();
+  if (!user) throw new AppError('User tidak ditemukan', 404);
+
+  // Status 400 (bukan 401): 401 membuat frontend menganggap sesi habis lalu logout otomatis.
+  if (!(await comparePassword(passwordLama, user.password))) {
+    throw new AppError('Kata sandi lama salah', 400);
+  }
+  if (await comparePassword(passwordBaru, user.password)) {
+    throw new AppError('Kata sandi baru tidak boleh sama dengan yang lama', 400);
+  }
+
+  await db.orm.public.User.where({ id: userId }).update({ password: await hashPassword(passwordBaru) });
+  await logAudit(userId, 'GANTI_PASSWORD', 'User', userId);
 };

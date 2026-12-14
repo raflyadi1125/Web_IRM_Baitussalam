@@ -225,6 +225,21 @@ export function saveSession(session: AuthSession, remember: boolean) {
   }
 }
 
+/** Memperbarui nama/email pada sesi yang tersimpan (mis. setelah profil diubah), tanpa memindahkan tempat simpannya. */
+export function updateStoredSession(patch: Partial<Pick<AuthSession, 'name' | 'email'>>) {
+  for (const getStorage of storageAccessors) {
+    try {
+      const storage = getStorage()
+      const raw = storage.getItem(SESSION_STORAGE_KEY)
+      if (!raw) continue
+      const parsed: unknown = JSON.parse(raw)
+      if (isAuthSession(parsed)) storage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ ...parsed, ...patch }))
+    } catch {
+      // Abaikan: sesi di memori tetap diperbarui oleh AuthContext.
+    }
+  }
+}
+
 export function clearSession() {
   for (const getStorage of storageAccessors) {
     try {

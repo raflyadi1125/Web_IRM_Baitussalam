@@ -32,6 +32,11 @@ export const errorMiddleware: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(400).json({ success: false, message: 'JSON tidak valid' });
     return;
   }
+  // Body melebihi batas (mis. foto bukti lebih dari 2 MB)
+  if (err?.type === 'entity.too.large') {
+    res.status(413).json({ success: false, message: 'Ukuran data terlalu besar (foto bukti maksimal 2 MB)' });
+    return;
+  }
   console.error(err);
   res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server' });
 };

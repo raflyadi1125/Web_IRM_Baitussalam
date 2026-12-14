@@ -12,10 +12,26 @@ import {
   verifySignature,
   type MidtransNotification,
 } from './midtrans.service';
-import { KATEGORI_IURAN, STATUS_TRANSAKSI_DISETUJUI, type Metode } from './pembayaran.constants';
-import type { ManualInput, TolakInput } from './pembayaran.validation';
+import { KATEGORI_IURAN, METODE, STATUS_TRANSAKSI_DISETUJUI, type Metode } from './pembayaran.constants';
+import type { ManualInput, MetodeBukti, TolakInput } from './pembayaran.validation';
+import { hapusBukti, pathBukti, simpanBukti } from './bukti.storage';
 
 const PENDING_REUSE_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Nilai kolom `metodeGateway` untuk pembayaran dengan foto bukti.
+ * Dipakai untuk label di panel bendahara dan untuk menentukan metode transaksi.
+ */
+const GATEWAY_DARI_BUKTI: Record<MetodeBukti, string> = {
+  QRIS: 'qris',
+  EWALLET: 'ewallet',
+  TRANSFER: 'bank_transfer',
+  TUNAI: 'cash',
+};
+
+/** Metode transaksi dari kolom metodeGateway (Midtrans maupun bukti foto). */
+const metodeDariPembayaran = (gateway?: string | null): Metode =>
+  gateway === 'cash' ? METODE.TUNAI : mapMetode(gateway ?? undefined);
 
 const getKategoriIuranId = async () => {
   const where = { nama: KATEGORI_IURAN, jenis: 'PEMASUKAN' as const };
@@ -111,6 +127,44 @@ export const mulaiBayar = async (iuranId: number, user: { id: number; email?: st
 };
 
 /**
+ * Anggota mengunggah foto bukti pembayaran (QRIS, e-wallet, transfer bank, atau foto uang tunai).
+ * Pembayaran langsung berstatus DIBAYAR (menunggu konfirmasi bendahara); iuran belum lunas
+ * sampai bendahara menyetujui. Jika sebelumnya ditolak, anggota boleh mengunggah ulang.
+ */
+export const unggahBukti = async (iuranId: number, user: { id: number }, metode: MetodeBukti, data: unknown) => {
+  const iuran = await db.orm.public.Iuran.where({ id: iuranId }).first();
+  if (!iuran) throw new AppError('Iuran tidak ditemukan', 404);
+  if (iuran.userId !== user.id) throw new AppError('Bukan iuran Anda', 403);
+  if (iuran.status === 'LUNAS') throw new AppError('Iuran sudah lunas', 409);
+  if (await adaMenungguKonfirmasi(iuranId)) {
+    throw new AppError('Pembayaran Anda sudah masuk dan sedang menunggu konfirmasi bendahara', 409);
+  }
+
+  // Validasi isi file dan simpan ke folder server (setelah semua pemeriksaan di atas lolos)
+  const file = await simpanBukti(data);
+
+  const orderId = `BUKTI-${iuranId}-${Date.now()}`;
+  try {
+    const p = await db.orm.public.Pembayaran.create({
+      orderId,
+      userId: user.id,
+      iuranId,
+      jumlah: iuran.jumlah,
+      status: 'DIBAYAR',
+      metodeGateway: GATEWAY_DARI_BUKTI[metode],
+      paidAt: sekarang(),
+      buktiFile: file.nama,
+      buktiMime: file.mime,
+    });
+    await auditAman(user.id, 'CREATE', 'Pembayaran', p.id, { orderId, iuranId, via: 'BUKTI', metode });
+    return { orderId, status: 'DIBAYAR' as const };
+  } catch (err) {
+    await hapusBukti(file.nama);
+    throw err;
+  }
+};
+
+/**
  * Webhook Midtrans. Pembayaran yang berhasil HANYA berstatus DIBAYAR (menunggu
  * konfirmasi bendahara); iuran dan transaksi belum disentuh. Aman dipanggil berulang.
  */
@@ -133,12 +187,15 @@ export const handleNotification = async (n: MidtransNotification) => {
   }
 };
 
-/** Daftar pembayaran QRIS/online yang menunggu konfirmasi (untuk notifikasi header bendahara). */
+/**
+ * Daftar pembayaran yang menunggu konfirmasi bendahara (foto bukti maupun online).
+ * `adaBukti` menandakan ada foto yang bisa dilihat lewat endpoint bukti.
+ */
 export const daftarKonfirmasi = async () => {
-  const [items, hitung] = await Promise.all([
+  const [baris, hitung] = await Promise.all([
     db.orm.public.Pembayaran
       .where({ status: 'DIBAYAR' })
-      .select('id', 'orderId', 'jumlah', 'metodeGateway', 'paidAt')
+      .select('id', 'orderId', 'jumlah', 'metodeGateway', 'paidAt', 'buktiFile')
       .include('user', (u) => u.select('id', 'nama'))
       .include('iuran', (i) => i.select('id', 'bulan', 'tahun'))
       .orderBy((t) => t.paidAt.asc())
@@ -146,6 +203,8 @@ export const daftarKonfirmasi = async () => {
       .all(),
     db.orm.public.Pembayaran.where({ status: 'DIBAYAR' }).aggregate((a) => ({ n: a.count() })),
   ]);
+  // Nama file di server tidak ikut dikirim ke klien
+  const items = baris.map(({ buktiFile, ...lain }) => ({ ...lain, adaBukti: Boolean(buktiFile) }));
   return { items, total: Number(hitung.n) };
 };
 
@@ -161,7 +220,7 @@ export const setujui = async (orderId: string, actorId: number) => {
 
   try {
     const baru = await lunasiIuran(p.iuranId, {
-      metode: mapMetode(p.metodeGateway ?? undefined),
+      metode: metodeDariPembayaran(p.metodeGateway),
       tanggal: p.paidAt ?? sekarang(),
       actorId: p.userId,
       disetujuiOlehId: actorId,
@@ -179,7 +238,7 @@ export const setujui = async (orderId: string, actorId: number) => {
   return { orderId, status: 'DIKONFIRMASI' as const };
 };
 
-/** Bendahara menolak. Iuran tetap BELUM_BAYAR; pengembalian dana dilakukan manual di luar sistem. */
+/** Bendahara menolak. Iuran tetap BELUM_BAYAR; anggota bisa mengunggah ulang bukti yang benar. */
 export const tolak = async (orderId: string, input: TolakInput, actorId: number) => {
   const p = await db.orm.public.Pembayaran.where({ orderId }).first();
   if (!p) throw new AppError('Pembayaran tidak ditemukan', 404);
@@ -217,4 +276,14 @@ export const getStatus = async (orderId: string, user: { id: number; role: strin
   const boleh = p.userId === user.id || (PERMISSIONS.keuangan as readonly string[]).includes(user.role);
   if (!boleh) throw new AppError('Tidak berhak', 403);
   return { orderId: p.orderId, status: p.status, catatan: p.catatan, iuranId: p.iuranId, iuranStatus: p.iuran?.status };
+};
+
+/** Lokasi file foto bukti. Hanya pemilik pembayaran dan role keuangan yang boleh melihat. */
+export const fileBukti = async (orderId: string, user: { id: number; role: string }) => {
+  const p = await db.orm.public.Pembayaran.where({ orderId }).first();
+  if (!p) throw new AppError('Pembayaran tidak ditemukan', 404);
+  const boleh = p.userId === user.id || (PERMISSIONS.keuangan as readonly string[]).includes(user.role);
+  if (!boleh) throw new AppError('Tidak berhak', 403);
+  if (!p.buktiFile) throw new AppError('Pembayaran ini tidak memiliki foto bukti', 404);
+  return { path: pathBukti(p.buktiFile), mime: p.buktiMime ?? 'application/octet-stream' };
 };

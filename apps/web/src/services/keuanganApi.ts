@@ -1,4 +1,3 @@
-// Simpan sebagai: apps/web/src/services/keuanganApi.ts
 import { http } from './api'
 
 interface ApiResponse<T> {
@@ -58,8 +57,8 @@ export interface IuranApi {
   tanggalBayar: string | null
   metode: string | null
   user?: { id: number; nama: string }
-  /** Pembayaran online yang masih berjalan (PENDING / DIBAYAR), paling baru. */
-  pembayaran?: { orderId: string; status: 'PENDING' | 'DIBAYAR' }[]
+  /** Pembayaran terbaru: sedang berjalan (PENDING/DIBAYAR) atau ditolak bendahara (DITOLAK + catatan). */
+  pembayaran?: { orderId: string; status: 'PENDING' | 'DIBAYAR' | 'DITOLAK'; catatan?: string | null }[]
 }
 
 export const iuranSaya = () => http.get<ApiResponse<IuranApi[]>>('/iuran/me')

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ArrowDownLeft,
@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file dashboard Anda
 import { useTheme } from "../../contexts/ThemeContext";
+import { useTransaksiApi } from "../../hooks/useTransaksiApi";
+import { useKegiatan } from "../../data/kegiatan";
+import { listAnggota, type UserApi } from "../../services/userApi";
 
 // ===================== Types =====================
 type TabLaporan = "Keuangan" | "Kegiatan" | "Keanggotaan";
@@ -29,13 +32,14 @@ interface LaporanKegiatanBulanan {
   bulan: string;
   terlaksana: number;
   dibatalkan: number;
-  peserta: number;
+  /** kegiatan yang masih akan datang / berlangsung */
+  berjalan: number;
 }
 
 interface LaporanAnggotaBulanan {
   bulan: string;
   anggotaBaru: number;
-  keluar: number;
+  /** jumlah anggota aktif sampai akhir bulan tsb (berdasarkan tanggal daftar) */
   totalAktif: number;
 }
 
@@ -45,52 +49,72 @@ interface DataTahunan {
   anggota: LaporanAnggotaBulanan[];
 }
 
-// ===================== Data contoh =====================
-// Ganti dengan data dari API/backend Anda.
-const DATA_LAPORAN: Record<string, DataTahunan> = {
-  "2026": {
-    keuangan: [
-      { bulan: "Juli", pemasukan: 2200000, pengeluaran: 1400000 },
-      { bulan: "Agustus", pemasukan: 2250000, pengeluaran: 1900000 },
-      { bulan: "September", pemasukan: 2300000, pengeluaran: 1100000 },
-      { bulan: "Oktober", pemasukan: 5400000, pengeluaran: 1830000 },
-      { bulan: "November", pemasukan: 4000000, pengeluaran: 625000 },
-    ],
-    kegiatan: [
-      { bulan: "Juli", terlaksana: 2, dibatalkan: 0, peserta: 48 },
-      { bulan: "Agustus", terlaksana: 3, dibatalkan: 1, peserta: 95 },
-      { bulan: "September", terlaksana: 2, dibatalkan: 0, peserta: 60 },
-      { bulan: "Oktober", terlaksana: 3, dibatalkan: 1, peserta: 120 },
-      { bulan: "November", terlaksana: 1, dibatalkan: 0, peserta: 35 },
-    ],
-    anggota: [
-      { bulan: "Juli", anggotaBaru: 4, keluar: 1, totalAktif: 78 },
-      { bulan: "Agustus", anggotaBaru: 6, keluar: 0, totalAktif: 84 },
-      { bulan: "September", anggotaBaru: 3, keluar: 2, totalAktif: 85 },
-      { bulan: "Oktober", anggotaBaru: 5, keluar: 1, totalAktif: 89 },
-      { bulan: "November", anggotaBaru: 2, keluar: 0, totalAktif: 91 },
-    ],
-  },
-  "2025": {
-    keuangan: [
-      { bulan: "Oktober", pemasukan: 2000000, pengeluaran: 1300000 },
-      { bulan: "November", pemasukan: 2100000, pengeluaran: 900000 },
-      { bulan: "Desember", pemasukan: 3500000, pengeluaran: 2800000 },
-    ],
-    kegiatan: [
-      { bulan: "Oktober", terlaksana: 2, dibatalkan: 0, peserta: 52 },
-      { bulan: "November", terlaksana: 2, dibatalkan: 1, peserta: 64 },
-      { bulan: "Desember", terlaksana: 4, dibatalkan: 0, peserta: 140 },
-    ],
-    anggota: [
-      { bulan: "Oktober", anggotaBaru: 3, keluar: 1, totalAktif: 66 },
-      { bulan: "November", anggotaBaru: 2, keluar: 0, totalAktif: 68 },
-      { bulan: "Desember", anggotaBaru: 5, keluar: 1, totalAktif: 72 },
-    ],
-  },
+// ===================== Nama bulan & penyusun data =====================
+const NAMA_BULAN = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+interface TransaksiRingkas {
+  tanggal: string;
+  jenis: string;
+  jumlah: number;
+}
+interface KegiatanRingkas {
+  tanggal: string;
+  status: string;
+}
+
+/** Bulan yang ditampilkan: Januari s/d bulan ini (tahun berjalan), atau satu tahun penuh (tahun lalu). */
+const bulanTampil = (tahun: number): number[] => {
+  const now = new Date();
+  const akhir = tahun === now.getFullYear() ? now.getMonth() : 11;
+  return Array.from({ length: akhir + 1 }, (_, i) => i);
 };
 
-const TAHUN = Object.keys(DATA_LAPORAN).sort((a, b) => Number(b) - Number(a));
+function susunData(
+  tahun: number,
+  transaksi: TransaksiRingkas[],
+  kegiatanList: KegiatanRingkas[],
+  anggotaList: UserApi[],
+): DataTahunan {
+  const bulan = bulanTampil(tahun);
+  const prefix = (m: number) => `${tahun}-${String(m + 1).padStart(2, "0")}`;
+
+  const keuangan = bulan.map((m) => {
+    const list = transaksi.filter((t) => t.tanggal.startsWith(prefix(m)));
+    return {
+      bulan: NAMA_BULAN[m],
+      pemasukan: list.filter((t) => t.jenis === "Pemasukan").reduce((a, t) => a + t.jumlah, 0),
+      pengeluaran: list.filter((t) => t.jenis === "Pengeluaran").reduce((a, t) => a + t.jumlah, 0),
+    };
+  });
+
+  const kegiatan = bulan.map((m) => {
+    const list = kegiatanList.filter((k) => k.tanggal.startsWith(prefix(m)));
+    const dibatalkan = list.filter((k) => k.status.toLowerCase().includes("batal")).length;
+    const terlaksana = list.filter((k) => k.status === "Selesai").length;
+    return { bulan: NAMA_BULAN[m], terlaksana, dibatalkan, berjalan: list.length - terlaksana - dibatalkan };
+  });
+
+  const anggota = bulan.map((m) => {
+    const akhirBulan = new Date(tahun, m + 1, 0, 23, 59, 59, 999).getTime();
+    const awalBulan = new Date(tahun, m, 1).getTime();
+    const terdaftar = anggotaList.filter((a) => a.status !== "PENDING");
+    return {
+      bulan: NAMA_BULAN[m],
+      anggotaBaru: terdaftar.filter((a) => {
+        const t = new Date(a.createdAt).getTime();
+        return t >= awalBulan && t <= akhirBulan;
+      }).length,
+      totalAktif: terdaftar.filter((a) => a.status === "AKTIF" && new Date(a.createdAt).getTime() <= akhirBulan)
+        .length,
+    };
+  });
+
+  return { keuangan, kegiatan, anggota };
+}
+
 const TABS: readonly TabLaporan[] = ["Keuangan", "Kegiatan", "Keanggotaan"];
 
 // ===================== Token warna sesuai tema =====================
@@ -488,10 +512,35 @@ function PanelGrafik({
 // ===================== Component =====================
 export default function Laporan() {
   const c = useC();
-  const [tahun, setTahun] = useState<string>(TAHUN[0]);
+  const { data: transaksi, loading: loadingTrx, errorApi } = useTransaksiApi();
+  const kegiatanStore = useKegiatan();
+  const [anggotaApi, setAnggotaApi] = useState<UserApi[]>([]);
+  const [errorAnggota, setErrorAnggota] = useState("");
+
+  useEffect(() => {
+    listAnggota()
+      .then(setAnggotaApi)
+      .catch((e) => setErrorAnggota((e as Error).message));
+  }, []);
+
+  const tahunIni = new Date().getFullYear();
+  const daftarTahun = useMemo(() => {
+    const set = new Set<number>([tahunIni]);
+    transaksi.forEach((t) => set.add(Number(t.tanggal.slice(0, 4))));
+    kegiatanStore.forEach((k) => set.add(Number(k.tanggal.slice(0, 4))));
+    anggotaApi.forEach((a) => set.add(new Date(a.createdAt).getFullYear()));
+    return [...set].filter((y) => y > 2000 && y <= tahunIni).sort((a, b) => b - a);
+  }, [transaksi, kegiatanStore, anggotaApi, tahunIni]);
+  const TAHUN = daftarTahun.map(String);
+  const [tahun, setTahun] = useState<string>(String(tahunIni));
   const [tab, setTab] = useState<TabLaporan>("Keuangan");
 
-  const { keuangan, kegiatan, anggota } = DATA_LAPORAN[tahun];
+  const { keuangan, kegiatan, anggota } = useMemo(
+    () => susunData(Number(tahun), transaksi, kegiatanStore, anggotaApi),
+    [tahun, transaksi, kegiatanStore, anggotaApi],
+  );
+  const menunggu = anggotaApi.filter((a) => a.status === "PENDING").length;
+  const memuat = loadingTrx;
 
   // --- Keuangan ---
   const totalMasuk = sum(keuangan.map((k) => k.pemasukan));
@@ -501,14 +550,12 @@ export default function Laporan() {
   // --- Kegiatan ---
   const totalTerlaksana = sum(kegiatan.map((k) => k.terlaksana));
   const totalDibatalkan = sum(kegiatan.map((k) => k.dibatalkan));
-  const totalPeserta = sum(kegiatan.map((k) => k.peserta));
-  const totalKegiatan = totalTerlaksana + totalDibatalkan;
+  const totalBerjalan = sum(kegiatan.map((k) => k.berjalan));
+  const totalKegiatan = totalTerlaksana + totalDibatalkan + totalBerjalan;
   const persen = (n: number) => (totalKegiatan ? Math.round((n / totalKegiatan) * 100) : 0);
-  const rataPeserta = totalTerlaksana ? Math.round(totalPeserta / totalTerlaksana) : 0;
 
   // --- Anggota ---
   const totalBaru = sum(anggota.map((a) => a.anggotaBaru));
-  const totalKeluarAnggota = sum(anggota.map((a) => a.keluar));
   const anggotaTerakhir = anggota[anggota.length - 1]?.totalAktif ?? 0;
 
   const handleExport = () => {
@@ -521,14 +568,14 @@ export default function Laporan() {
     } else if (tab === "Kegiatan") {
       unduhCSV(
         `laporan-kegiatan-${tahun}.csv`,
-        ["Bulan", "Terlaksana", "Dibatalkan", "Peserta"],
-        kegiatan.map((k) => [k.bulan, k.terlaksana, k.dibatalkan, k.peserta]),
+        ["Bulan", "Terlaksana", "Dibatalkan", "Akan datang/berlangsung"],
+        kegiatan.map((k) => [k.bulan, k.terlaksana, k.dibatalkan, k.berjalan]),
       );
     } else {
       unduhCSV(
         `laporan-keanggotaan-${tahun}.csv`,
-        ["Bulan", "Anggota Baru", "Keluar", "Total Aktif"],
-        anggota.map((a) => [a.bulan, a.anggotaBaru, a.keluar, a.totalAktif]),
+        ["Bulan", "Anggota Baru", "Total Aktif"],
+        anggota.map((a) => [a.bulan, a.anggotaBaru, a.totalAktif]),
       );
     }
   };
@@ -547,7 +594,7 @@ export default function Laporan() {
             </span>
           </div>
           <p className={`mt-1 text-sm ${c.muted}`}>
-            Rekap keuangan, kegiatan, dan keanggotaan tahun {tahun}.
+            Rekap keuangan, kegiatan, dan keanggotaan tahun {tahun} (data nyata dari sistem).
           </p>
         </div>
 
@@ -574,6 +621,13 @@ export default function Laporan() {
           </button>
         </div>
       </div>
+
+      {(errorApi || errorAnggota) && (
+        <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm print:hidden ${c.panel} ${c.toneText.red}`}>
+          Sebagian data gagal dimuat: {errorApi || errorAnggota}
+        </p>
+      )}
+      {memuat && <p className={`text-sm print:hidden ${c.muted}`}>Memuat data...</p>}
 
       <div className="print:hidden">
         <Segment label="Jenis laporan" options={TABS} value={tab} onChange={setTab} />
@@ -662,9 +716,9 @@ export default function Laporan() {
           <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             <StatCard
               accent
-              label="Total Peserta"
-              value={angka(totalPeserta)}
-              sub={`Rata-rata ${rataPeserta} per kegiatan terlaksana`}
+              label="Total Kegiatan"
+              value={angka(totalKegiatan)}
+              sub={`${totalBerjalan} akan datang / berlangsung`}
               icon={Users}
             />
             <StatCard
@@ -714,10 +768,10 @@ export default function Laporan() {
                   footer: totalDibatalkan,
                 },
                 {
-                  header: "Peserta",
+                  header: "Akan Datang",
                   right: true,
-                  cell: (k) => <span className={c.text}>{k.peserta}</span>,
-                  footer: totalPeserta,
+                  cell: (k) => <span className={c.text}>{k.berjalan}</span>,
+                  footer: totalBerjalan,
                 },
               ]}
             />
@@ -743,24 +797,24 @@ export default function Laporan() {
               icon={UserPlus}
             />
             <StatCard
-              label="Anggota Keluar"
-              value={angka(totalKeluarAnggota)}
+              label="Menunggu Persetujuan"
+              value={angka(menunggu)}
               badgeTone="red"
-              sub="Berhenti sepanjang periode"
+              sub="Pendaftaran belum disetujui admin"
               icon={UserMinus}
             />
           </section>
 
           <PanelGrafik
             judul="Pergerakan Anggota"
-            subjudul="Anggota baru dan anggota keluar per bulan"
+            subjudul="Anggota baru dan total anggota aktif per bulan"
             labels={anggota.map((a) => singkat(a.bulan))}
             series={[
               { name: "Anggota baru", values: anggota.map((a) => a.anggotaBaru), tone: "in" },
-              { name: "Anggota keluar", values: anggota.map((a) => a.keluar), tone: "out" },
+              { name: "Total aktif", values: anggota.map((a) => a.totalAktif), tone: "out" },
             ]}
             format={angka}
-            ariaLabel={`Grafik batang anggota baru dan keluar per bulan tahun ${tahun}`}
+            ariaLabel={`Grafik batang anggota baru dan total aktif per bulan tahun ${tahun}`}
           >
             <TabelLaporan
               rows={anggota}
@@ -773,11 +827,6 @@ export default function Laporan() {
                   header: "Anggota Baru",
                   right: true,
                   cell: (a) => <span className={c.toneText.lime}>+{a.anggotaBaru}</span>,
-                },
-                {
-                  header: "Keluar",
-                  right: true,
-                  cell: (a) => <span className={c.toneText.red}>-{a.keluar}</span>,
                 },
                 {
                   header: "Total Aktif",

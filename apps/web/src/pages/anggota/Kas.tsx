@@ -1,6 +1,6 @@
-// Simpan sebagai: apps/web/src/pages/anggota/Kas.tsx (file baru)
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Clock, Loader2, Wallet } from "lucide-react";
+import { AlertCircle, Camera, CheckCircle2, Clock, Loader2, Wallet, X } from "lucide-react";
+import UnggahBukti from "../../components/pembayaran/UnggahBukti";
 import { useTheme } from "../../contexts/ThemeContext";
 import type { ApiError } from "../../services/api";
 import { iuranSaya, type IuranApi } from "../../services/keuanganApi";
@@ -48,6 +48,8 @@ export default function KasAnggota() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
+  // iuran yang formulir unggah buktinya sedang terbuka
+  const [bukaId, setBukaId] = useState<number | null>(null);
 
   const muat = useCallback(async () => {
     try {
@@ -79,7 +81,8 @@ export default function KasAnggota() {
     await muat();
   };
 
-  const bayar = async (item: IuranApi) => {
+  // Pembayaran online lewat Midtrans (pilihan kedua; tidak memerlukan foto bukti)
+  const bayarOnline = async (item: IuranApi) => {
     setBusyId(item.id);
     setError("");
     try {
@@ -108,9 +111,11 @@ export default function KasAnggota() {
         divider: "divide-white/10",
         iconWrap: "border-white/10 bg-white/[0.06] text-lime-300",
         btn: "bg-lime-300 text-[#10150c] hover:bg-lime-200",
+        ghost: "border-white/15 bg-white/[0.06] text-white hover:border-lime-300/40 hover:text-lime-300",
         ok: "bg-lime-300/15 text-lime-300",
         wait: "bg-amber-400/15 text-amber-300",
         due: "bg-rose-400/15 text-rose-300",
+        tolak: "border-rose-400/30 bg-rose-400/10 text-rose-200",
         err: "text-red-300",
       }
     : {
@@ -121,9 +126,11 @@ export default function KasAnggota() {
         divider: "divide-slate-100",
         iconWrap: "border-lime-200 bg-lime-50 text-lime-700",
         btn: "bg-lime-400 text-[#10150c] hover:bg-lime-300",
+        ghost: "border-slate-200 bg-white text-slate-700 hover:border-lime-500 hover:text-lime-700",
         ok: "bg-lime-100 text-lime-800",
         wait: "bg-amber-100 text-amber-800",
         due: "bg-red-100 text-red-700",
+        tolak: "border-red-200 bg-red-50 text-red-800",
         err: "text-red-700",
       };
 
@@ -136,7 +143,7 @@ export default function KasAnggota() {
         <div className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full bg-lime-300/10 blur-3xl" />
         <h1 className="relative text-2xl font-semibold tracking-tight sm:text-4xl">Kas Saya</h1>
         <p className="relative mt-3 max-w-3xl text-base leading-relaxed text-white/70 sm:text-lg">
-          Lihat tagihan iuran dan bayar lewat QRIS, transfer bank, atau e-wallet.
+          Lihat tagihan iuran, lalu kirim foto bukti pembayaran (QRIS, e-wallet, transfer, atau tunai) untuk dikonfirmasi bendahara.
         </p>
       </section>
 
@@ -165,7 +172,10 @@ export default function KasAnggota() {
         ) : (
           <ul className={`divide-y ${c.divider}`}>
             {items.map((i) => {
-              const menunggu = i.pembayaran?.[0]?.status === "DIBAYAR";
+              const terbaru = i.pembayaran?.[0];
+              const menunggu = terbaru?.status === "DIBAYAR";
+              const ditolak = terbaru?.status === "DITOLAK";
+              const terbuka = bukaId === i.id;
               return (
                 <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                   <div>
@@ -189,17 +199,51 @@ export default function KasAnggota() {
                       <Clock className="h-3.5 w-3.5" /> Menunggu konfirmasi bendahara
                     </span>
                   ) : (
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className={`rounded-full px-3 py-1 text-xs font-semibold ${c.due}`}>Belum bayar</span>
                       <button
                         type="button"
+                        aria-expanded={terbuka}
+                        onClick={() => setBukaId(terbuka ? null : i.id)}
+                        className={`inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors ${c.btn}`}
+                      >
+                        {terbuka ? <X className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
+                        {terbuka ? "Tutup" : ditolak ? "Kirim ulang bukti" : "Kirim bukti"}
+                      </button>
+                      <button
+                        type="button"
                         disabled={busyId === i.id}
-                        onClick={() => void bayar(i)}
-                        className={`inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors disabled:opacity-60 ${c.btn}`}
+                        onClick={() => void bayarOnline(i)}
+                        className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors disabled:opacity-60 ${c.ghost}`}
                       >
                         {busyId === i.id && <Loader2 className="h-4 w-4 animate-spin" />}
-                        Bayar
+                        Bayar online
                       </button>
+                    </div>
+                  )}
+
+                  {/* Alasan penolakan dari bendahara */}
+                  {i.status === "BELUM_BAYAR" && ditolak && (
+                    <div role="status" className={`flex basis-full items-start gap-2 rounded-2xl border px-4 py-3 text-sm ${c.tolak}`}>
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <p>
+                        <span className="font-semibold">Pembayaran sebelumnya ditolak.</span>{" "}
+                        {terbaru?.catatan ? `Alasan: ${terbaru.catatan}. ` : ""}
+                        Silakan kirim bukti yang benar.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Formulir unggah bukti */}
+                  {i.status === "BELUM_BAYAR" && !menunggu && terbuka && (
+                    <div className="basis-full">
+                      <UnggahBukti
+                        iuranId={i.id}
+                        onSukses={() => {
+                          setBukaId(null);
+                          void muat();
+                        }}
+                      />
                     </div>
                   )}
                 </li>

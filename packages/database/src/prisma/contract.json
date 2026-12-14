@@ -1521,6 +1521,20 @@
           },
           "Pembayaran": {
             "fields": {
+              "buktiFile": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "buktiMime": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "catatan": {
                 "nullable": true,
                 "type": {
@@ -1653,6 +1667,12 @@
             },
             "storage": {
               "fields": {
+                "buktiFile": {
+                  "column": "buktiFile"
+                },
+                "buktiMime": {
+                  "column": "buktiMime"
+                },
                 "catatan": {
                   "column": "catatan"
                 },
@@ -3989,6 +4009,16 @@
             },
             "Pembayaran": {
               "columns": {
+                "buktiFile": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "buktiMime": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "catatan": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -5140,7 +5170,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "bb7ef9d46e6dd967067e45e93104d43753c8249da165eb9c1101f92fcf525126"
+    "storageHash": "80a26acc26d21f69f0c36207d7cec4d911a07d252aafdce8b0c3e9eeab9d6091"
   },
   "execution": {
     "executionHash": "6e3d16c36ebaf4abc5a132d532552a68c004e31d8fcc50d6b214cf16b6d081ce",

@@ -1,4 +1,3 @@
-// Simpan sebagai: apps/web/src/services/pembayaran.ts
 import { http } from './api'
 
 interface ApiResponse<T> {
@@ -14,6 +13,8 @@ export interface KonfirmasiItem {
   jumlah: number | string
   metodeGateway: string | null
   paidAt: string | null
+  /** true jika anggota mengunggah foto bukti yang bisa dilihat lewat `ambilBukti`. */
+  adaBukti: boolean
   user: { id: number; nama: string }
   iuran: { id: number; bulan: number; tahun: number }
 }
@@ -47,6 +48,24 @@ export const mulaiBayar = (iuranId: number) => http.post<ApiResponse<SnapResult>
 
 export const statusPembayaran = (orderId: string) =>
   http.get<ApiResponse<StatusPembayaran>>(`/pembayaran/order/${encodeURIComponent(orderId)}`)
+
+/* ---------- Anggota: unggah foto bukti ---------- */
+export type MetodeBukti = 'QRIS' | 'EWALLET' | 'TRANSFER' | 'TUNAI'
+
+/** Kirim foto bukti (sudah dikompres) apa adanya sebagai isi request; metode lewat query string. */
+export const unggahBukti = (iuranId: number, metode: MetodeBukti, foto: Blob) =>
+  http.post<ApiResponse<{ orderId: string; status: string }>>(`/pembayaran/iuran/${iuranId}/bukti`, foto, {
+    params: { metode },
+    headers: { 'Content-Type': foto.type },
+    timeout: 60000,
+  })
+
+/**
+ * Ambil foto bukti sebagai Blob. Tidak bisa dipakai langsung di <img src> karena
+ * endpoint butuh token login; pakai URL.createObjectURL(blob) untuk menampilkannya.
+ */
+export const ambilBukti = (orderId: string) =>
+  http.get<Blob>(`/pembayaran/order/${encodeURIComponent(orderId)}/bukti`, { responseType: 'blob' })
 
 /* ---------- Bendahara: catat manual ---------- */
 export const catatManual = (iuranId: number, metode: 'TUNAI' | 'TRANSFER') =>

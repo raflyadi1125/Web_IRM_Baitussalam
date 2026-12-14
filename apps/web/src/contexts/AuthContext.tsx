@@ -4,6 +4,7 @@ import {
   login,
   readSession,
   saveSession,
+  updateStoredSession,
   type AuthSession,
   type LoginCredentials,
 } from '../services/auth'
@@ -12,6 +13,8 @@ interface AuthContextValue {
   session: AuthSession | null
   signIn: (credentials: LoginCredentials, remember: boolean) => Promise<void>
   signOut: () => void
+  /** Memperbarui nama/email pada sesi (dipakai halaman Profil). */
+  updateProfile: (patch: Partial<Pick<AuthSession, 'name' | 'email'>>) => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -19,21 +22,26 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(readSession)
 
- const signIn = useCallback(async (credentials: LoginCredentials, remember: boolean) => {
-  console.log('1. mulai login')
-  const nextSession = await login(credentials)
-  console.log('2. respons login:', nextSession)
-  saveSession(nextSession, remember)
-  setSession(nextSession)
-  console.log('3. session tersimpan')
-}, [])
+  const signIn = useCallback(async (credentials: LoginCredentials, remember: boolean) => {
+    const nextSession = await login(credentials)
+    saveSession(nextSession, remember)
+    setSession(nextSession)
+  }, [])
 
   const signOut = useCallback(() => {
     clearSession()
     setSession(null)
   }, [])
 
-  const value = useMemo(() => ({ session, signIn, signOut }), [session, signIn, signOut])
+  const updateProfile = useCallback((patch: Partial<Pick<AuthSession, 'name' | 'email'>>) => {
+    updateStoredSession(patch)
+    setSession((current) => (current ? { ...current, ...patch } : current))
+  }, [])
+
+  const value = useMemo(
+    () => ({ session, signIn, signOut, updateProfile }),
+    [session, signIn, signOut, updateProfile],
+  )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'bb7ef9d46e6dd967067e45e93104d43753c8249da165eb9c1101f92fcf525126'>;
+  StorageHashBase<'80a26acc26d21f69f0c36207d7cec4d911a07d252aafdce8b0c3e9eeab9d6091'>;
 export type ExecutionHash =
   ExecutionHashBase<'6e3d16c36ebaf4abc5a132d532552a68c004e31d8fcc50d6b214cf16b6d081ce'>;
 export type ProfileHash =
@@ -540,6 +540,8 @@ export namespace Models {
     readonly [RelationKeys]?: 'kegiatan' | 'user';
   };
   export type public_Pembayaran = {
+    buktiFile: FieldOutputTypes['public']['Pembayaran']['buktiFile'];
+    buktiMime: FieldOutputTypes['public']['Pembayaran']['buktiMime'];
     catatan: FieldOutputTypes['public']['Pembayaran']['catatan'];
     createdAt: FieldOutputTypes['public']['Pembayaran']['createdAt'];
     dikonfirmasiPada: FieldOutputTypes['public']['Pembayaran']['dikonfirmasiPada'];
@@ -1594,6 +1596,18 @@ type ContractBase = Omit<
             };
             readonly Pembayaran: {
               columns: {
+                readonly buktiFile: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly buktiMime: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly catatan: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -3284,6 +3298,14 @@ type ContractBase = Omit<
           };
           readonly Pembayaran: {
             readonly fields: {
+              readonly buktiFile: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly buktiMime: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly catatan: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -3377,6 +3399,8 @@ type ContractBase = Omit<
               readonly table: 'Pembayaran';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly buktiFile: { readonly column: 'buktiFile' };
+                readonly buktiMime: { readonly column: 'buktiMime' };
                 readonly catatan: { readonly column: 'catatan' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly dikonfirmasiPada: { readonly column: 'dikonfirmasiPada' };

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from "react";
 import {
   Plus,
   Search,
@@ -8,48 +8,54 @@ import {
   Users,
   UserCheck,
   UserX,
+  Clock,
+  Check,
+  Ban,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-// NOTE: sesuaikan path import ini dengan lokasi file halaman Anda
 import { useTheme } from "../../contexts/ThemeContext";
+import type { ApiError } from "../../services/api";
+import {
+  buatUser,
+  hapusUser,
+  listAnggota,
+  ubahUser,
+  type UserApi,
+  type UserStatusApi,
+} from "../../services/userApi";
 
-/* ---------- Tipe (data nanti diambil dari API) ---------- */
+/* ---------- Tipe & konstanta ---------- */
 
-type Gender = "Putra" | "Putri";
-type Status = "Aktif" | "Nonaktif";
+type FilterStatus = "Semua" | "Menunggu" | "Aktif" | "Nonaktif";
+const FILTERS: FilterStatus[] = ["Semua", "Menunggu", "Aktif", "Nonaktif"];
 
-interface Anggota {
-  id: number;
-  nama: string;
-  gender: Gender;
-  noHp: string;
-  alamat: string;
-  bergabung: string; // format YYYY-MM-DD
-  status: Status;
-}
+const STATUS_LABEL: Record<UserStatusApi, Exclude<FilterStatus, "Semua">> = {
+  PENDING: "Menunggu",
+  AKTIF: "Aktif",
+  NONAKTIF: "Nonaktif",
+};
 
 const PER_HALAMAN = 8;
 
-const KOSONG: Omit<Anggota, "id"> = {
-  nama: "",
-  gender: "Putra",
-  noHp: "",
-  alamat: "",
-  bergabung: new Date().toISOString().slice(0, 10),
-  status: "Aktif",
-};
+interface FormState {
+  nama: string;
+  email: string;
+  password: string;
+  noHp: string;
+  alamat: string;
+  status: UserStatusApi;
+}
+
+const KOSONG: FormState = { nama: "", email: "", password: "", noHp: "", alamat: "", status: "AKTIF" };
 
 const formatTanggal = (iso: string) =>
-  new Date(iso).toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
 const inisial = (nama: string) =>
   nama
     .split(" ")
+    .filter(Boolean)
     .map((n) => n[0])
     .join("")
     .slice(0, 2)
@@ -57,22 +63,48 @@ const inisial = (nama: string) =>
 
 /* ---------- Halaman ---------- */
 
-// bolehHapus = false dipakai di panel sekretaris
+/**
+ * Data anggota dari backend (/users).
+ * - Anggota mendaftar sendiri (status Menunggu), admin menyetujui atau menolak.
+ * - Admin juga bisa membuat akun anggota langsung (langsung Aktif).
+ * - bolehHapus = false dipakai di panel sekretaris: hanya melihat (backend memang hanya mengizinkan admin menulis).
+ */
 const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElement => {
-  const [daftar, setDaftar] = useState<Anggota[]>([]);
+  const bolehKelola = bolehHapus;
+
+  const [daftar, setDaftar] = useState<UserApi[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorApi, setErrorApi] = useState("");
+  const [aksiError, setAksiError] = useState("");
   const [cari, setCari] = useState("");
-  const [filterGender, setFilterGender] = useState<"Semua" | Gender>("Semua");
-  const [filterStatus, setFilterStatus] = useState<"Semua" | Status>("Semua");
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>("Semua");
   const [halaman, setHalaman] = useState(1);
 
   const [modalBuka, setModalBuka] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
-  const [form, setForm] = useState<Omit<Anggota, "id">>(KOSONG);
+  const [form, setForm] = useState<FormState>(KOSONG);
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [sibukId, setSibukId] = useState<number | null>(null);
 
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
-  // Token warna sesuai tema (tidak bergantung pada CSS tema lama)
+  const muat = useCallback(async () => {
+    try {
+      setDaftar(await listAnggota());
+      setErrorApi("");
+    } catch (err) {
+      setErrorApi((err as ApiError).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void muat();
+  }, [muat]);
+
   const c = isDark
     ? {
         card: "border-white/10 bg-white/[0.04]",
@@ -89,13 +121,20 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
         avatar: "bg-lime-300 text-[#10150c]",
         badgeOn: "bg-lime-300/15 text-lime-300",
         badgeOff: "bg-white/[0.06] text-white/50",
+        badgeWait: "bg-amber-300/15 text-amber-300",
+        segment: "border-white/10 bg-white/[0.04]",
+        segActive: "bg-lime-300 text-[#10150c]",
+        segIdle: "text-white/60 hover:text-white",
         ghost: "border-white/10 text-white/70 hover:bg-white/[0.06]",
         edit: "text-white/50 hover:bg-lime-300/10 hover:text-lime-300",
         del: "text-white/50 hover:bg-red-500/10 hover:text-red-400",
+        approve: "bg-lime-300 text-[#10150c] hover:bg-lime-200",
+        reject: "border-red-400/30 text-red-300 hover:bg-red-400/10",
         primary: "bg-lime-300 text-[#10150c] hover:bg-lime-200",
         modal: "border border-white/10 bg-[#141811] text-white",
         backdrop: "bg-black/60",
         close: "text-white/50 hover:bg-white/[0.08]",
+        fieldError: "text-red-300",
       }
     : {
         card: "border-slate-200 bg-white shadow-sm",
@@ -112,74 +151,154 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
         avatar: "bg-lime-400 text-[#10150c]",
         badgeOn: "bg-lime-100 text-lime-800",
         badgeOff: "bg-slate-100 text-slate-500",
+        badgeWait: "bg-amber-100 text-amber-800",
+        segment: "border-slate-200 bg-slate-50",
+        segActive: "bg-lime-400 text-[#10150c]",
+        segIdle: "text-slate-500 hover:text-slate-800",
         ghost: "border-slate-200 text-slate-600 hover:bg-slate-50",
         edit: "text-slate-500 hover:bg-lime-50 hover:text-lime-700",
         del: "text-slate-500 hover:bg-red-50 hover:text-red-600",
+        approve: "bg-lime-400 text-[#10150c] hover:bg-lime-300",
+        reject: "border-red-200 text-red-600 hover:bg-red-50",
         primary: "bg-lime-400 text-[#10150c] hover:bg-lime-300",
         modal: "border border-slate-200 bg-white text-slate-900",
         backdrop: "bg-slate-900/40",
         close: "text-slate-400 hover:bg-slate-100",
+        fieldError: "text-red-700",
       };
 
   const field = `w-full border text-sm focus:outline-none focus:ring-2 ${c.field}`;
+  const badgeKelas: Record<UserStatusApi, string> = {
+    PENDING: c.badgeWait,
+    AKTIF: c.badgeOn,
+    NONAKTIF: c.badgeOff,
+  };
 
   /* Ringkasan */
   const total = daftar.length;
-  const aktif = daftar.filter((a) => a.status === "Aktif").length;
-  const nonaktif = total - aktif;
+  const aktif = daftar.filter((a) => a.status === "AKTIF").length;
+  const menunggu = daftar.filter((a) => a.status === "PENDING").length;
+  const nonaktif = daftar.filter((a) => a.status === "NONAKTIF").length;
 
   /* Filter + pagination */
   const hasil = useMemo(() => {
     const q = cari.trim().toLowerCase();
-    return daftar.filter(
-      (a) =>
-        (filterGender === "Semua" || a.gender === filterGender) &&
-        (filterStatus === "Semua" || a.status === filterStatus) &&
-        (!q || a.nama.toLowerCase().includes(q) || a.noHp.includes(q))
-    );
-  }, [daftar, cari, filterGender, filterStatus]);
+    return daftar
+      .filter(
+        (a) =>
+          (filterStatus === "Semua" || STATUS_LABEL[a.status] === filterStatus) &&
+          (!q ||
+            a.nama.toLowerCase().includes(q) ||
+            a.email.toLowerCase().includes(q) ||
+            (a.noHp ?? "").includes(q)),
+      )
+      // yang menunggu persetujuan tampil paling atas
+      .sort(
+        (a, b) =>
+          Number(b.status === "PENDING") - Number(a.status === "PENDING") ||
+          b.createdAt.localeCompare(a.createdAt),
+      );
+  }, [daftar, cari, filterStatus]);
 
   const totalHalaman = Math.max(1, Math.ceil(hasil.length / PER_HALAMAN));
   const halamanAktif = Math.min(halaman, totalHalaman);
-  const tampil = hasil.slice(
-    (halamanAktif - 1) * PER_HALAMAN,
-    halamanAktif * PER_HALAMAN
-  );
+  const tampil = hasil.slice((halamanAktif - 1) * PER_HALAMAN, halamanAktif * PER_HALAMAN);
 
   /* Aksi */
   const bukaTambah = () => {
     setEditId(null);
-    setForm({ ...KOSONG, bergabung: new Date().toISOString().slice(0, 10) });
+    setForm(KOSONG);
+    setFormError("");
     setModalBuka(true);
   };
 
-  const bukaEdit = (a: Anggota) => {
-    const { id, ...data } = a;
-    setEditId(id);
-    setForm(data);
+  const bukaEdit = (a: UserApi) => {
+    setEditId(a.id);
+    setForm({
+      nama: a.nama,
+      email: a.email,
+      password: "",
+      noHp: a.noHp ?? "",
+      alamat: a.alamat ?? "",
+      status: a.status,
+    });
+    setFormError("");
     setModalBuka(true);
   };
 
-  const simpan = (e: FormEvent) => {
-    e.preventDefault();
-    if (editId === null) {
-      setDaftar((prev) => [{ id: Date.now(), ...form }, ...prev]);
-    } else {
-      setDaftar((prev) =>
-        prev.map((a) => (a.id === editId ? { id: editId, ...form } : a))
-      );
-    }
+  const tutupModal = () => {
     setModalBuka(false);
+    setFormError("");
   };
 
-  const hapus = (a: Anggota) => {
-    if (window.confirm(`Hapus anggota "${a.nama}"?`)) {
-      setDaftar((prev) => prev.filter((x) => x.id !== a.id));
+  const simpan = async (e: FormEvent) => {
+    e.preventDefault();
+    if (form.nama.trim().length < 2) return setFormError("Nama minimal 2 karakter.");
+    if (editId === null && form.password.length < 8) return setFormError("Kata sandi minimal 8 karakter.");
+    if (editId !== null && form.password && form.password.length < 8)
+      return setFormError("Kata sandi baru minimal 8 karakter.");
+
+    setSaving(true);
+    setFormError("");
+    try {
+      if (editId === null) {
+        await buatUser({
+          nama: form.nama.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          noHp: form.noHp.trim() || undefined,
+          alamat: form.alamat.trim() || undefined,
+        });
+      } else {
+        await ubahUser(editId, {
+          nama: form.nama.trim(),
+          email: form.email.trim(),
+          noHp: form.noHp.trim(),
+          alamat: form.alamat.trim(),
+          status: form.status,
+          // kata sandi hanya dikirim bila diisi (reset oleh admin)
+          ...(form.password ? { password: form.password } : {}),
+        });
+      }
+      await muat();
+      setModalBuka(false);
+    } catch (err) {
+      setFormError((err as ApiError).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const ubahStatus = async (a: UserApi, status: UserStatusApi) => {
+    setAksiError("");
+    setSibukId(a.id);
+    try {
+      await ubahUser(a.id, { status });
+      await muat();
+    } catch (err) {
+      setAksiError((err as ApiError).message);
+    } finally {
+      setSibukId(null);
+    }
+  };
+
+  const hapus = async (a: UserApi, pesan: string) => {
+    if (!window.confirm(pesan)) return;
+    setAksiError("");
+    setSibukId(a.id);
+    try {
+      await hapusUser(a.id);
+      await muat();
+    } catch (err) {
+      setAksiError((err as ApiError).message);
+    } finally {
+      setSibukId(null);
     }
   };
 
   const ringkasan = [
     { label: "Total Anggota", nilai: total, icon: Users },
+    { label: "Menunggu Persetujuan", nilai: menunggu, icon: Clock },
     { label: "Anggota Aktif", nilai: aktif, icon: UserCheck },
     { label: "Nonaktif", nilai: nonaktif, icon: UserX },
   ];
@@ -191,21 +310,36 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
         <div>
           <h2 className={`text-2xl font-semibold ${c.title}`}>Data Anggota</h2>
           <p className={`mt-0.5 text-sm ${c.muted}`}>
-            Kelola data remaja masjid IRMA Baitussalam
+            {bolehKelola
+              ? "Setujui pendaftaran anggota baru dan kelola akun anggota IRMA Baitussalam"
+              : "Daftar anggota IRMA Baitussalam (hanya lihat)"}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={bukaTambah}
-          className={`inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-colors ${c.primary}`}
-        >
-          <Plus className="h-4 w-4" />
-          Tambah Anggota
-        </button>
+        {bolehKelola && (
+          <button
+            type="button"
+            onClick={bukaTambah}
+            className={`inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-colors ${c.primary}`}
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Anggota
+          </button>
+        )}
       </div>
 
+      {errorApi && (
+        <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm ${c.card} ${c.fieldError}`}>
+          Gagal memuat data anggota: {errorApi}
+        </p>
+      )}
+      {aksiError && (
+        <p role="alert" className={`rounded-2xl border px-4 py-3 text-sm ${c.card} ${c.fieldError}`}>
+          {aksiError}
+        </p>
+      )}
+
       {/* Ringkasan */}
-      <div className="grid gap-5 sm:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         {ringkasan.map(({ label, nilai, icon: Icon }) => (
           <div
             key={label}
@@ -213,15 +347,11 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
           >
             <div>
               <p className={`text-sm font-medium ${c.text}`}>{label}</p>
-              <p
-                className={`mt-2 text-3xl font-semibold tracking-tight ${c.title}`}
-              >
-                {nilai}
+              <p className={`mt-2 text-3xl font-semibold tracking-tight ${c.title}`}>
+                {loading ? "..." : nilai}
               </p>
             </div>
-            <span
-              className={`grid h-12 w-12 shrink-0 place-items-center rounded-full border ${c.iconWrap}`}
-            >
+            <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full border ${c.iconWrap}`}>
               <Icon className="h-5 w-5" />
             </span>
           </div>
@@ -243,34 +373,28 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
                 setCari(e.target.value);
                 setHalaman(1);
               }}
-              placeholder="Cari nama atau nomor HP..."
+              placeholder="Cari nama, email, atau nomor HP..."
               className={`${field} rounded-full py-2.5 pl-11 pr-4`}
             />
           </div>
-          <select
-            value={filterGender}
-            onChange={(e) => {
-              setFilterGender(e.target.value as "Semua" | Gender);
-              setHalaman(1);
-            }}
-            className={`${field} !w-auto rounded-full px-4 py-2.5`}
-          >
-            <option value="Semua">Semua gender</option>
-            <option value="Putra">Putra</option>
-            <option value="Putri">Putri</option>
-          </select>
-          <select
-            value={filterStatus}
-            onChange={(e) => {
-              setFilterStatus(e.target.value as "Semua" | Status);
-              setHalaman(1);
-            }}
-            className={`${field} !w-auto rounded-full px-4 py-2.5`}
-          >
-            <option value="Semua">Semua status</option>
-            <option value="Aktif">Aktif</option>
-            <option value="Nonaktif">Nonaktif</option>
-          </select>
+          <div className={`flex flex-wrap rounded-full border p-1 ${c.segment}`}>
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => {
+                  setFilterStatus(f);
+                  setHalaman(1);
+                }}
+                className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                  filterStatus === f ? c.segActive : c.segIdle
+                }`}
+              >
+                {f}
+                {f === "Menunggu" && menunggu > 0 ? ` (${menunggu})` : ""}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -278,79 +402,114 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
             <thead className={c.thead}>
               <tr>
                 <th className="px-5 py-3 font-medium">Anggota</th>
-                <th className="px-5 py-3 font-medium">Gender</th>
                 <th className="px-5 py-3 font-medium">No. HP</th>
                 <th className="px-5 py-3 font-medium">Alamat</th>
-                <th className="px-5 py-3 font-medium">Bergabung</th>
+                <th className="px-5 py-3 font-medium">Terdaftar</th>
                 <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 text-right font-medium">Aksi</th>
+                {bolehKelola && <th className="px-5 py-3 text-right font-medium">Aksi</th>}
               </tr>
             </thead>
             <tbody className={`divide-y ${c.divider}`}>
-              {tampil.map((a) => (
-                <tr key={a.id} className={`transition-colors ${c.rowHover}`}>
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold ${c.avatar}`}
-                      >
-                        {inisial(a.nama)}
-                      </div>
-                      <span className={`whitespace-nowrap font-medium ${c.title}`}>
-                        {a.nama}
-                      </span>
-                    </div>
-                  </td>
-                  <td className={`px-5 py-4 ${c.text}`}>{a.gender}</td>
-                  <td className={`whitespace-nowrap px-5 py-4 ${c.text}`}>
-                    {a.noHp}
-                  </td>
-                  <td className={`whitespace-nowrap px-5 py-4 ${c.text}`}>
-                    {a.alamat}
-                  </td>
-                  <td className={`whitespace-nowrap px-5 py-4 ${c.text}`}>
-                    {formatTanggal(a.bergabung)}
-                  </td>
-                  <td className="px-5 py-4">
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        a.status === "Aktif" ? c.badgeOn : c.badgeOff
-                      }`}
-                    >
-                      {a.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => bukaEdit(a)}
-                        aria-label={`Ubah ${a.nama}`}
-                        className={`rounded-full p-2 transition-colors ${c.edit}`}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      {bolehHapus && (
-                        <button
-                          type="button"
-                          onClick={() => hapus(a)}
-                          aria-label={`Hapus ${a.nama}`}
-                          className={`rounded-full p-2 transition-colors ${c.del}`}
+              {tampil.map((a) => {
+                const sibuk = sibukId === a.id;
+                return (
+                  <tr key={a.id} className={`transition-colors ${c.rowHover}`}>
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold ${c.avatar}`}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
+                          {inisial(a.nama)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className={`whitespace-nowrap font-medium ${c.title}`}>{a.nama}</p>
+                          <p className={`text-xs ${c.muted}`}>{a.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className={`whitespace-nowrap px-5 py-4 ${c.text}`}>{a.noHp || "-"}</td>
+                    <td className={`px-5 py-4 ${c.text}`}>{a.alamat || "-"}</td>
+                    <td className={`whitespace-nowrap px-5 py-4 ${c.text}`}>{formatTanggal(a.createdAt)}</td>
+                    <td className="px-5 py-4">
+                      <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badgeKelas[a.status]}`}>
+                        {STATUS_LABEL[a.status]}
+                      </span>
+                    </td>
+                    {bolehKelola && (
+                      <td className="px-5 py-4">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {a.status === "PENDING" ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={sibuk}
+                                onClick={() => void ubahStatus(a, "AKTIF")}
+                                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${c.approve}`}
+                              >
+                                <Check className="h-3.5 w-3.5" /> Setujui
+                              </button>
+                              <button
+                                type="button"
+                                disabled={sibuk}
+                                onClick={() =>
+                                  void hapus(
+                                    a,
+                                    `Tolak pendaftaran "${a.nama}"? Akun akan dihapus dan ia bisa mendaftar ulang.`,
+                                  )
+                                }
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${c.reject}`}
+                              >
+                                <X className="h-3.5 w-3.5" /> Tolak
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={sibuk}
+                                onClick={() => void ubahStatus(a, a.status === "AKTIF" ? "NONAKTIF" : "AKTIF")}
+                                aria-label={a.status === "AKTIF" ? `Nonaktifkan ${a.nama}` : `Aktifkan ${a.nama}`}
+                                title={a.status === "AKTIF" ? "Nonaktifkan" : "Aktifkan"}
+                                className={`rounded-full p-2 transition-colors disabled:opacity-50 ${c.edit}`}
+                              >
+                                {a.status === "AKTIF" ? <Ban className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => bukaEdit(a)}
+                                aria-label={`Ubah ${a.nama}`}
+                                className={`rounded-full p-2 transition-colors ${c.edit}`}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={sibuk}
+                                onClick={() => void hapus(a, `Hapus anggota "${a.nama}"? Tindakan ini tidak bisa dibatalkan.`)}
+                                aria-label={`Hapus ${a.nama}`}
+                                className={`rounded-full p-2 transition-colors disabled:opacity-50 ${c.del}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+              {loading && (
+                <tr>
+                  <td colSpan={6} className={`px-5 py-12 text-center ${c.muted}`}>
+                    Memuat data...
                   </td>
                 </tr>
-              ))}
-              {tampil.length === 0 && (
+              )}
+              {!loading && tampil.length === 0 && (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className={`px-5 py-12 text-center ${c.muted}`}
-                  >
-                    Tidak ada anggota yang cocok dengan pencarian.
+                  <td colSpan={6} className={`px-5 py-12 text-center ${c.muted}`}>
+                    Tidak ada anggota yang cocok.
                   </td>
                 </tr>
               )}
@@ -395,20 +554,19 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
       {modalBuka && (
         <div
           className={`fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm ${c.backdrop}`}
-          onClick={() => setModalBuka(false)}
+          onClick={tutupModal}
         >
           <form
-            onSubmit={simpan}
+            onSubmit={(e) => void simpan(e)}
+            noValidate
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-lg space-y-4 rounded-3xl p-7 shadow-2xl ${c.modal}`}
+            className={`max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-3xl p-7 shadow-2xl ${c.modal}`}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-semibold">
-                {editId === null ? "Tambah Anggota" : "Ubah Data Anggota"}
-              </h3>
+              <h3 className="text-xl font-semibold">{editId === null ? "Tambah Anggota" : "Ubah Data Anggota"}</h3>
               <button
                 type="button"
-                onClick={() => setModalBuka(false)}
+                onClick={tutupModal}
                 aria-label="Tutup"
                 className={`rounded-full p-2 transition-colors ${c.close}`}
               >
@@ -417,71 +575,62 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
             </div>
 
             <label className="block">
-              <span className={`text-sm font-medium ${c.text}`}>
-                Nama lengkap
-              </span>
+              <span className={`text-sm font-medium ${c.text}`}>Nama lengkap</span>
               <input
-                required
                 value={form.nama}
                 onChange={(e) => setForm({ ...form, nama: e.target.value })}
                 className={`${field} mt-1.5 rounded-xl px-4 py-2.5`}
               />
             </label>
 
-            <div className="grid grid-cols-2 gap-4">
-              <label className="block">
-                <span className={`text-sm font-medium ${c.text}`}>Gender</span>
-                <select
-                  value={form.gender}
-                  onChange={(e) =>
-                    setForm({ ...form, gender: e.target.value as Gender })
-                  }
-                  className={`${field} mt-1.5 rounded-xl px-4 py-2.5`}
-                >
-                  <option value="Putra">Putra</option>
-                  <option value="Putri">Putri</option>
-                </select>
-              </label>
-              <label className="block">
-                <span className={`text-sm font-medium ${c.text}`}>Status</span>
-                <select
-                  value={form.status}
-                  onChange={(e) =>
-                    setForm({ ...form, status: e.target.value as Status })
-                  }
-                  className={`${field} mt-1.5 rounded-xl px-4 py-2.5`}
-                >
-                  <option value="Aktif">Aktif</option>
-                  <option value="Nonaktif">Nonaktif</option>
-                </select>
-              </label>
-            </div>
+            <label className="block">
+              <span className={`text-sm font-medium ${c.text}`}>Email</span>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className={`${field} mt-1.5 rounded-xl px-4 py-2.5`}
+              />
+            </label>
+
+            <label className="block">
+              <span className={`text-sm font-medium ${c.text}`}>
+                {editId === null ? "Kata sandi awal" : "Kata sandi baru (kosongkan jika tidak diubah)"}
+              </span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="Minimal 8 karakter"
+                className={`${field} mt-1.5 rounded-xl px-4 py-2.5`}
+              />
+            </label>
 
             <div className="grid grid-cols-2 gap-4">
               <label className="block">
                 <span className={`text-sm font-medium ${c.text}`}>No. HP</span>
                 <input
-                  required
                   type="tel"
                   value={form.noHp}
                   onChange={(e) => setForm({ ...form, noHp: e.target.value })}
                   className={`${field} mt-1.5 rounded-xl px-4 py-2.5`}
                 />
               </label>
-              <label className="block">
-                <span className={`text-sm font-medium ${c.text}`}>
-                  Tanggal bergabung
-                </span>
-                <input
-                  required
-                  type="date"
-                  value={form.bergabung}
-                  onChange={(e) =>
-                    setForm({ ...form, bergabung: e.target.value })
-                  }
-                  className={`${field} mt-1.5 rounded-xl px-4 py-2.5`}
-                />
-              </label>
+              {editId !== null && (
+                <label className="block">
+                  <span className={`text-sm font-medium ${c.text}`}>Status</span>
+                  <select
+                    value={form.status}
+                    onChange={(e) => setForm({ ...form, status: e.target.value as UserStatusApi })}
+                    className={`${field} mt-1.5 rounded-xl px-4 py-2.5`}
+                  >
+                    <option value="PENDING">Menunggu</option>
+                    <option value="AKTIF">Aktif</option>
+                    <option value="NONAKTIF">Nonaktif</option>
+                  </select>
+                </label>
+              )}
             </div>
 
             <label className="block">
@@ -493,19 +642,26 @@ const DataAnggota = ({ bolehHapus = true }: { bolehHapus?: boolean }): ReactElem
               />
             </label>
 
+            {formError && (
+              <p role="alert" className={`text-sm ${c.fieldError}`}>
+                {formError}
+              </p>
+            )}
+
             <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setModalBuka(false)}
+                onClick={tutupModal}
                 className={`rounded-full border px-6 py-2.5 text-sm font-medium transition-colors ${c.ghost}`}
               >
                 Batal
               </button>
               <button
                 type="submit"
-                className={`rounded-full px-6 py-2.5 text-sm font-semibold transition-colors ${c.primary}`}
+                disabled={saving}
+                className={`rounded-full px-6 py-2.5 text-sm font-semibold transition-colors disabled:opacity-60 ${c.primary}`}
               >
-                Simpan
+                {saving ? "Menyimpan..." : "Simpan"}
               </button>
             </div>
           </form>
