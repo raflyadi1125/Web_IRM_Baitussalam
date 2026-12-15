@@ -16,6 +16,7 @@ const LEBAR_MAKS = 800; // gambar diperkecil sebelum dibaca supaya ringan
 export default function ScanAbsensi() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  console.log("[DEBUG] ScanAbsensi dirender");
 
   const [fase, setFase] = useState<Fase>("siap");
   const [pesan, setPesan] = useState("");
@@ -27,7 +28,7 @@ export default function ScanAbsensi() {
   const muatRiwayat = useCallback(() => {
     getRiwayatSaya()
       .then(setRiwayat)
-      .catch(() => {});
+      .catch((err) => console.error("[DEBUG] riwayat gagal:", err));
   }, []);
 
   useEffect(() => {
@@ -36,6 +37,7 @@ export default function ScanAbsensi() {
 
   const prosesToken = useCallback(
     async (token: string) => {
+      console.log("[DEBUG] token terbaca:", token); // DEBUG 2
       if (sudahDibaca.current) return;
       sudahDibaca.current = true;
       setFase("proses");
@@ -44,6 +46,7 @@ export default function ScanAbsensi() {
         setFase("sukses");
         muatRiwayat();
       } catch (err) {
+        console.error("[DEBUG] scan gagal:", err); // DEBUG 3
         setPesan(err instanceof Error ? err.message : "Absen gagal.");
         setFase("gagal");
       }
@@ -54,12 +57,14 @@ export default function ScanAbsensi() {
   // Buka kamera dan baca QR tiap ~150 ms selama fase "scan"
   useEffect(() => {
     if (fase !== "scan") return;
+    console.log("[DEBUG] fase scan dimulai, membuka kamera..."); // DEBUG 0
     let batal = false;
     let stream: MediaStream | null = null;
     let timer: number | undefined;
 
     const gagal = (teks: string) => {
       if (batal) return;
+      console.warn("[DEBUG] gagal:", teks);
       setPesan(teks);
       setFase("gagal");
     };
@@ -73,7 +78,9 @@ export default function ScanAbsensi() {
           video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
-      } catch {
+        console.log("[DEBUG] kamera berhasil dibuka"); // DEBUG 0b
+      } catch (err) {
+        console.error("[DEBUG] getUserMedia error:", err);
         return gagal("Kamera tidak bisa dibuka. Izinkan akses kamera di browser, lalu coba lagi.");
       }
       const video = videoRef.current;
@@ -93,7 +100,8 @@ export default function ScanAbsensi() {
         canvas.height = Math.round(video.videoHeight * skala);
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const gambar = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const kode = jsQR(gambar.data, gambar.width, gambar.height, { inversionAttempts: "dontInvert" });
+        const kode = jsQR(gambar.data, gambar.width, gambar.height, { inversionAttempts: "attemptBoth" });
+        console.log("[DEBUG] frame:", canvas.width, "x", canvas.height, "| kode:", kode?.data ?? "tidak terbaca"); // DEBUG 1
         if (kode?.data) void prosesToken(kode.data.trim());
       }, 150);
     })();
