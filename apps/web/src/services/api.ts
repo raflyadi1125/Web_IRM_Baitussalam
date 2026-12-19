@@ -5,7 +5,20 @@ const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1'
 export interface ApiError {
   status: number
   message: string
+  /** Pesan error per field dari server, mis. { password: 'Password minimal 8 karakter' } */
+  fieldErrors?: Record<string, string>
   details?: unknown
+}
+
+interface ServerFieldError {
+  path?: string | (string | number)[]
+  message?: string
+}
+
+interface ServerErrorBody {
+  message?: string
+  error?: string
+  errors?: ServerFieldError[]
 }
 
 interface ApiHooks {
@@ -36,8 +49,9 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<{ message?: string; error?: string }>) => {
+  (error: AxiosError<ServerErrorBody>) => {
     const status = error.response?.status ?? 0
+    const data = error.response?.data
 
     // Hanya anggap sesi berakhir bila request memang membawa token.
     // Login dengan sandi salah (401 tanpa token) tidak boleh memicu logout.
@@ -45,13 +59,26 @@ api.interceptors.response.use(
       hooks.onUnauthorized?.()
     }
 
+    // Ambil detail validasi per field (kalau server mengirimnya)
+    const fieldErrors: Record<string, string> = {}
+    const detailMessages: string[] = []
+    for (const item of data?.errors ?? []) {
+      if (!item.message) continue
+      detailMessages.push(item.message)
+      const path = Array.isArray(item.path) ? item.path.join('.') : item.path
+      if (path && !fieldErrors[path]) fieldErrors[path] = item.message
+    }
+
     const apiError: ApiError = {
       status,
+      // Pesan spesifik didahulukan daripada pesan umum "Validasi gagal"
       message:
-        error.response?.data?.message ??
-        error.response?.data?.error ??
+        (detailMessages.length > 0 ? detailMessages.join('. ') : undefined) ??
+        data?.message ??
+        data?.error ??
         (error.code === 'ECONNABORTED' ? 'Request timeout' : error.message || 'Terjadi kesalahan jaringan'),
-      details: error.response?.data,
+      fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
+      details: data,
     }
 
     return Promise.reject(apiError)

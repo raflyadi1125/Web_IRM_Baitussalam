@@ -34,11 +34,14 @@ export type LoginErrorCode =
 
 export class LoginError extends Error {
   readonly code: LoginErrorCode
+  /** Pesan per field dari server (mis. { password: '...' }), bila tersedia. */
+  readonly fieldErrors?: Record<string, string>
 
-  constructor(code: LoginErrorCode, message: string) {
+  constructor(code: LoginErrorCode, message: string, fieldErrors?: Record<string, string>) {
     super(message)
     this.name = 'LoginError'
     this.code = code
+    this.fieldErrors = fieldErrors
   }
 }
 
@@ -146,7 +149,8 @@ async function registerDemo({ email }: RegisterPayload): Promise<void> {
 
   const normalizedEmail = email.trim().toLowerCase()
   if (DEMO_ACCOUNTS.some((item) => item.email === normalizedEmail)) {
-    throw new LoginError('EMAIL_TAKEN', 'Email ini sudah terdaftar. Gunakan email lain atau masuk.')
+    const msg = 'Email ini sudah terdaftar. Gunakan email lain atau masuk.'
+    throw new LoginError('EMAIL_TAKEN', msg, { email: msg })
   }
   // Mode demo: pendaftaran hanya disimulasikan, tidak ada data yang disimpan.
 }
@@ -156,6 +160,7 @@ async function registerDemo({ email }: RegisterPayload): Promise<void> {
  *   POST /auth/register  { nama, email, password }
  *   201/200 -> akun dibuat (peran "anggota" ditetapkan oleh server)
  *   409 -> email sudah terdaftar, 400/422 -> data tidak valid
+ *     { success: false, message: 'Validasi gagal', errors: [{ path, message }] }
  */
 async function registerApi({ nama, email, password }: RegisterPayload): Promise<void> {
   try {
@@ -167,10 +172,15 @@ async function registerApi({ nama, email, password }: RegisterPayload): Promise<
   } catch (caught) {
     const err = caught as ApiError
     if (err.status === 409) {
-      throw new LoginError('EMAIL_TAKEN', 'Email ini sudah terdaftar. Gunakan email lain atau masuk.')
+      const msg = 'Email ini sudah terdaftar. Gunakan email lain atau masuk.'
+      throw new LoginError('EMAIL_TAKEN', msg, { email: msg })
     }
     if (err.status === 400 || err.status === 422) {
-      throw new LoginError('VALIDATION', err.message || 'Data pendaftaran belum valid. Periksa kembali isian Anda.')
+      throw new LoginError(
+        'VALIDATION',
+        err.message || 'Data pendaftaran belum valid. Periksa kembali isian Anda.',
+        err.fieldErrors,
+      )
     }
     if (err.status === 0) {
       throw new LoginError('NETWORK', 'Tidak dapat terhubung ke server. Pastikan API sedang berjalan.')

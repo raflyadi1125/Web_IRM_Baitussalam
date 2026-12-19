@@ -7,7 +7,8 @@ import { LoginError, register } from '../../services/auth'
 import { BrandLogo, BrandPanel } from './LoginPage'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const MIN_PASSWORD_LENGTH = 6
+// Harus sama dengan aturan validasi di backend (password minimal 8 karakter)
+const MIN_PASSWORD_LENGTH = 8
 
 interface FieldErrors {
   nama?: string
@@ -55,7 +56,22 @@ export default function RegisterPage() {
       await register({ nama, email, password })
       setDone(true)
     } catch (caught) {
-      setError(caught instanceof LoginError ? caught.message : 'Terjadi kesalahan saat mendaftar. Silakan coba lagi.')
+      const server = caught instanceof LoginError ? caught.fieldErrors : undefined
+      const mapped: FieldErrors = {
+        nama: server?.nama,
+        email: server?.email,
+        password: server?.password,
+      }
+
+      if (Object.values(mapped).some(Boolean)) {
+        // Pesan rinci muncul di bawah kolom, kotak merah cukup mengarahkan
+        setFieldErrors(mapped)
+        setError('Periksa isian yang ditandai, lalu coba daftar lagi.')
+      } else {
+        setError(
+          caught instanceof LoginError ? caught.message : 'Terjadi kesalahan saat mendaftar. Silakan coba lagi.',
+        )
+      }
     } finally {
       setSubmitting(false)
     }

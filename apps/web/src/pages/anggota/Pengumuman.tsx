@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Search, ChevronDown, ChevronUp, CalendarDays, Star } from "lucide-react";
 import { useTheme } from "../../contexts/ThemeContext";
 import { usePengumuman } from "../../data/pengumuman";
+import BadgePembuat from "../../components/BadgePembuat";
 
 type Filter = "Semua" | "Penting";
 const filterOptions: Filter[] = ["Semua", "Penting"];
@@ -120,6 +121,7 @@ export default function Pengumuman() {
                           <Star className="h-3 w-3" aria-hidden="true" /> Penting
                         </span>
                       )}
+                      <BadgePembuat pembuat={p.pembuat} nama={p.penulisNama} />
                       <span className={`inline-flex items-center gap-1.5 text-xs ${c.muted}`}>
                         <CalendarDays className="h-3.5 w-3.5" /> {formatTanggal(p.tanggal)}
                       </span>

@@ -1,7 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Plus,
   Sparkles,
   Users,
   Wallet,
@@ -11,21 +10,18 @@ import {
   Clock,
   MapPin,
   UserRound,
-  X,
-  CheckCircle2,
   type LucideIcon,
 } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
 import type { ApiError } from "../../services/api";
 import { ringkasanDashboard, type DashboardSummary } from "../../services/dashboardApi";
-import {
-  DAFTAR_STATUS,
-  kegiatan,
-  useKegiatan,
-  type KegiatanInput,
-  type StatusKegiatan,
-} from "../../data/kegiatan";
+import { useKegiatan, type KegiatanInput, type StatusKegiatan } from "../../data/kegiatan";
+
+/**
+ * Dashboard ADMIN: hanya memantau (ringkasan, jadwal, pengumuman).
+ * Admin tidak menambah kegiatan; kegiatan dibuat oleh peran lain.
+ */
 
 /* ---------- Tipe & data contoh ---------- */
 
@@ -41,10 +37,8 @@ interface StatCard {
 type FilterAgenda = "Semua" | "Akan Datang" | "Berlangsung";
 const FILTERS: FilterAgenda[] = ["Semua", "Akan Datang", "Berlangsung"];
 
-/** Data yang dikirim form "Tambah Kegiatan Baru" (sama dengan form di halaman Kegiatan) */
+/** Dipertahankan agar import lama tidak error; dashboard ini tidak lagi menambah kegiatan. */
 export type NewActivity = KegiatanInput;
-
-
 
 /* ---------- Helper ---------- */
 
@@ -88,18 +82,7 @@ function getTokens(isDark: boolean) {
         tag: "bg-white/[0.06] text-white/70",
         note: "border-white/10 bg-white/[0.03]",
         noteIcon: "bg-lime-300/15 text-lime-300",
-        // modal & form
-        overlay: "bg-black/70",
-        panel: "border-white/10 bg-[#141a10]",
-        closeBtn: "text-white/50 hover:bg-white/[0.08] hover:text-white",
-        label: "text-white/80",
-        input:
-          "border-white/10 bg-white/[0.04] text-white placeholder:text-white/40 focus:border-lime-300/50 focus:ring-lime-300/30 [color-scheme:dark]",
-        inputError: "border-red-400/50",
         fieldError: "text-red-300",
-        cancelBtn: "border-white/15 text-white/70 hover:bg-white/[0.06]",
-        primaryBtn: "bg-lime-300 text-[#10150c] hover:bg-lime-200",
-        toast: "border-lime-300/30 bg-[#141a10] text-lime-300",
       }
     : {
         card: "border-slate-200 bg-white shadow-sm",
@@ -116,266 +99,9 @@ function getTokens(isDark: boolean) {
         tag: "bg-slate-100 text-slate-600",
         note: "border-slate-200 bg-slate-50",
         noteIcon: "bg-lime-100 text-lime-700",
-        // modal & form
-        overlay: "bg-black/40",
-        panel: "border-slate-200 bg-white",
-        closeBtn: "text-slate-500 hover:bg-slate-100 hover:text-slate-800",
-        label: "text-slate-700",
-        input:
-          "border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-lime-500 focus:ring-lime-300/50",
-        inputError: "border-red-300",
         fieldError: "text-red-700",
-        cancelBtn: "border-slate-200 text-slate-600 hover:bg-slate-50",
-        primaryBtn: "bg-lime-400 text-[#10150c] hover:bg-lime-300",
-        toast: "border-lime-300 bg-white text-lime-800 shadow-lg",
       };
 }
-
-type Tokens = ReturnType<typeof getTokens>;
-
-const inputCls = (c: Tokens, hasError: boolean) =>
-  `h-11 w-full min-w-0 rounded-xl border px-4 text-sm outline-none transition focus:ring-2 ${c.input} ${
-    hasError ? c.inputError : ""
-  }`;
-
-const textareaCls = (c: Tokens) =>
-  `w-full min-w-0 rounded-xl border px-4 py-2.5 text-sm outline-none transition focus:ring-2 ${c.input}`;
-
-/* ---------- Komponen modal & field ---------- */
-
-function Modal({
-  open,
-  title,
-  onClose,
-  c,
-  children,
-}: {
-  open: boolean;
-  title: string;
-  onClose: () => void;
-  c: Tokens;
-  children: ReactNode;
-}) {
-  // Tutup dengan tombol Esc
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${c.overlay}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border p-6 shadow-2xl ${c.panel}`}
-      >
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <h3 className={`text-lg font-semibold ${c.title}`}>{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup"
-            className={`grid h-8 w-8 place-items-center rounded-full transition-colors ${c.closeBtn}`}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  error,
-  c,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  error?: string;
-  c: Tokens;
-  children: ReactNode;
-}) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={htmlFor} className={`mb-1.5 block text-xs font-semibold ${c.label}`}>
-        {label}
-      </label>
-      {children}
-      {error && <p className={`mt-1.5 text-xs ${c.fieldError}`}>{error}</p>}
-    </div>
-  );
-}
-
-function FormActions({ c, submitLabel, onCancel }: { c: Tokens; submitLabel: string; onCancel: () => void }) {
-  return (
-    <div className="flex justify-end gap-3 pt-2">
-      <button
-        type="button"
-        onClick={onCancel}
-        className={`rounded-full border px-5 py-2.5 text-sm font-medium transition-colors ${c.cancelBtn}`}
-      >
-        Batal
-      </button>
-      <button
-        type="submit"
-        className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-colors ${c.primaryBtn}`}
-      >
-        {submitLabel}
-      </button>
-    </div>
-  );
-}
-
-/* ---------- Form Tambah Kegiatan (field sama dengan halaman Kegiatan) ---------- */
-
-type ActivityErrors = Partial<
-  Record<"nama" | "tanggal" | "waktu" | "lokasi" | "penanggungJawab", string>
->;
-
-function ActivityForm({
-  c,
-  onSubmit,
-  onCancel,
-}: {
-  c: Tokens;
-  onSubmit: (data: NewActivity) => void;
-  onCancel: () => void;
-}) {
-  const [nama, setNama] = useState("");
-  const [tanggal, setTanggal] = useState(todayISO());
-  const [waktu, setWaktu] = useState("08:00");
-  const [lokasi, setLokasi] = useState("");
-  const [penanggungJawab, setPenanggungJawab] = useState("");
-  const [status, setStatus] = useState<StatusKegiatan>("Akan Datang");
-  const [deskripsi, setDeskripsi] = useState("");
-  const [errors, setErrors] = useState<ActivityErrors>({});
-
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const next: ActivityErrors = {};
-    if (!nama.trim()) next.nama = "Nama kegiatan wajib diisi.";
-    if (!tanggal) next.tanggal = "Tanggal wajib diisi.";
-    if (!waktu) next.waktu = "Waktu wajib diisi.";
-    if (!lokasi.trim()) next.lokasi = "Lokasi wajib diisi.";
-    if (!penanggungJawab.trim()) next.penanggungJawab = "Penanggung jawab wajib diisi.";
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
-    onSubmit({
-      nama: nama.trim(),
-      tanggal,
-      waktu,
-      lokasi: lokasi.trim(),
-      penanggungJawab: penanggungJawab.trim(),
-      deskripsi: deskripsi.trim(),
-      status,
-    });
-  };
-
-  return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-4">
-      <Field label="Nama kegiatan" htmlFor="act-nama" error={errors.nama} c={c}>
-        <input
-          id="act-nama"
-          type="text"
-          autoFocus
-          placeholder="Masukkan nama kegiatan"
-          value={nama}
-          onChange={(e) => setNama(e.target.value)}
-          className={inputCls(c, Boolean(errors.nama))}
-        />
-      </Field>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Tanggal" htmlFor="act-tanggal" error={errors.tanggal} c={c}>
-          <input
-            id="act-tanggal"
-            type="date"
-            value={tanggal}
-            onChange={(e) => setTanggal(e.target.value)}
-            className={inputCls(c, Boolean(errors.tanggal))}
-          />
-        </Field>
-        <Field label="Waktu" htmlFor="act-waktu" error={errors.waktu} c={c}>
-          <input
-            id="act-waktu"
-            type="time"
-            value={waktu}
-            onChange={(e) => setWaktu(e.target.value)}
-            className={inputCls(c, Boolean(errors.waktu))}
-          />
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Lokasi" htmlFor="act-lokasi" error={errors.lokasi} c={c}>
-          <input
-            id="act-lokasi"
-            type="text"
-            placeholder="Tempat kegiatan"
-            value={lokasi}
-            onChange={(e) => setLokasi(e.target.value)}
-            className={inputCls(c, Boolean(errors.lokasi))}
-          />
-        </Field>
-        <Field label="Penanggung jawab" htmlFor="act-pj" error={errors.penanggungJawab} c={c}>
-          <input
-            id="act-pj"
-            type="text"
-            placeholder="Nama PJ"
-            value={penanggungJawab}
-            onChange={(e) => setPenanggungJawab(e.target.value)}
-            className={inputCls(c, Boolean(errors.penanggungJawab))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Status" htmlFor="act-status" c={c}>
-        <select
-          id="act-status"
-          value={status}
-          onChange={(e) => setStatus(e.target.value as StatusKegiatan)}
-          className={inputCls(c, false)}
-        >
-          {DAFTAR_STATUS.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </Field>
-
-      <Field label="Deskripsi" htmlFor="act-deskripsi" c={c}>
-        <textarea
-          id="act-deskripsi"
-          rows={3}
-          placeholder="Deskripsi singkat kegiatan"
-          value={deskripsi}
-          onChange={(e) => setDeskripsi(e.target.value)}
-          className={textareaCls(c)}
-        />
-      </Field>
-
-      <FormActions c={c} submitLabel="Simpan Kegiatan" onCancel={onCancel} />
-    </form>
-  );
-}
-
 
 const tanggalPanjang = (iso: string) =>
   new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
@@ -383,15 +109,12 @@ const tanggalPanjang = (iso: string) =>
 /* ---------- Dashboard ---------- */
 
 interface DashboardAdminProps {
-  /** Dipanggil setelah kegiatan baru disimpan (mis. untuk kebutuhan lain di luar halaman ini) */
+  /** Tidak dipakai lagi (admin tidak menambah kegiatan); dibiarkan agar pemanggil lama tidak error. */
   onActivityAdded?: (data: NewActivity) => void;
 }
 
-export default function DashboardAdmin({ onActivityAdded }: DashboardAdminProps) {
+export default function DashboardAdmin(_props: DashboardAdminProps) {
   const [filter, setFilter] = useState<FilterAgenda>("Semua");
-  const [modal, setModal] = useState<"kegiatan" | null>(null);
-  const [notice, setNotice] = useState("");
-  const [gagal, setGagal] = useState("");
 
   // Ringkasan dari API (GET /dashboard): anggota aktif, saldo, kehadiran, pengumuman terbaru
   const [ringkasan, setRingkasan] = useState<DashboardSummary | null>(null);
@@ -432,31 +155,6 @@ export default function DashboardAdmin({ onActivityAdded }: DashboardAdminProps)
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const c = getTokens(isDark);
-
-  // Sembunyikan notifikasi otomatis
-  useEffect(() => {
-    if (!notice) return;
-    const t = window.setTimeout(() => setNotice(""), 3000);
-    return () => window.clearTimeout(t);
-  }, [notice]);
-
-  const closeModal = () => {
-    setModal(null);
-    setGagal("");
-  };
-
-  const handleAddActivity = async (data: NewActivity) => {
-    setGagal("");
-    try {
-      // Disimpan ke backend, langsung muncul di halaman Kegiatan
-      await kegiatan.add(data);
-      setModal(null);
-      setNotice("Kegiatan baru berhasil ditambahkan.");
-      onActivityAdded?.(data);
-    } catch (err) {
-      setGagal(err instanceof Error ? err.message : "Gagal menyimpan kegiatan.");
-    }
-  };
 
   const keuangan = ringkasan?.keuangan;
   const absensi = ringkasan?.absensi;
@@ -522,14 +220,13 @@ export default function DashboardAdmin({ onActivityAdded }: DashboardAdminProps)
         </p>
 
         <div className="relative mt-7 flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => setModal("kegiatan")}
+          <Link
+            to="/admin/kegiatan"
             className="inline-flex items-center gap-2 rounded-full bg-lime-300 px-6 py-3 text-sm font-semibold text-[#10150c] shadow-[0_0_24px_rgba(190,242,100,0.25)] transition-colors hover:bg-lime-200"
           >
-            <Plus className="h-4 w-4" />
-            Tambah Kegiatan Baru
-          </button>
+            <CalendarDays className="h-4 w-4" />
+            Lihat Kegiatan
+          </Link>
           <Link
             to="/admin/pengumuman"
             className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-6 py-3 text-sm font-semibold text-white transition-colors hover:border-lime-300/40 hover:text-lime-300"
@@ -676,27 +373,6 @@ export default function DashboardAdmin({ onActivityAdded }: DashboardAdminProps)
           </div>
         </div>
       </section>
-
-      {/* Modal: Tambah Kegiatan */}
-      <Modal open={modal === "kegiatan"} title="Tambah Kegiatan Baru" onClose={closeModal} c={c}>
-        {gagal && (
-          <p role="alert" className={`mb-3 text-sm ${c.fieldError}`}>
-            {gagal}
-          </p>
-        )}
-        <ActivityForm c={c} onSubmit={(d) => void handleAddActivity(d)} onCancel={closeModal} />
-      </Modal>
-
-      {/* Notifikasi berhasil */}
-      {notice && (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-[60] flex max-w-[calc(100vw-2.5rem)] items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-medium ${c.toast}`}
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 break-words">{notice}</span>
-        </div>
-      )}
     </div>
   );
 }

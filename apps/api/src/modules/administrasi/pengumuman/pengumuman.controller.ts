@@ -7,10 +7,12 @@ export const list = asyncHandler(async (req, res) => {
 });
 export const getById = asyncHandler(async (req, res) => sendSuccess(res, await service.getById(Number(req.params.id))));
 export const create = asyncHandler(async (req, res) => sendSuccess(res, await service.create(req.body, req.user!.id), 201));
+
+// Peran pengguna diteruskan agar service bisa menolak perubahan pengumuman buatan Ketua oleh non-admin.
 export const update = asyncHandler(async (req, res) =>
-  sendSuccess(res, await service.update(Number(req.params.id), req.body)),
+  sendSuccess(res, await service.update(Number(req.params.id), req.body, req.user!.role)),
 );
 export const remove = asyncHandler(async (req, res) => {
-  await service.remove(Number(req.params.id));
+  await service.remove(Number(req.params.id), req.user!.role);
   sendSuccess(res, null);
 });

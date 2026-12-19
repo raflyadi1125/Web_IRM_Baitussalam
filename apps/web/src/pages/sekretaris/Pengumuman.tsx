@@ -1,7 +1,8 @@
 import { type FormEvent, useMemo, useState } from "react";
-import { Search, Plus, Send, Save, Pencil, Trash2, CalendarDays, Star } from "lucide-react";
+import { Search, Plus, Send, Save, Pencil, Trash2, CalendarDays, Star, Lock } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
+import BadgePembuat from "../../components/BadgePembuat";
 
 import { pengumumanStore, usePengumuman, type Pengumuman as DataPengumuman } from "../../data/pengumuman";
 
@@ -249,12 +250,21 @@ export default function Pengumuman() {
                         <Star className="h-3 w-3" aria-hidden="true" /> Penting
                       </span>
                     )}
+                    <BadgePembuat pembuat={p.pembuat} nama={p.penulisNama} />
                     <span className={`inline-flex items-center gap-1.5 text-xs ${c.muted}`}>
                       <CalendarDays className="h-3.5 w-3.5" /> {formatTanggal(p.tanggal)}
                     </span>
                   </div>
                   <h3 className={`text-lg font-semibold ${c.title}`}>{p.judul}</h3>
                 </div>
+                {p.pembuat === "Ketua" ? (
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs ${c.muted}`}
+                    title="Pengumuman dari Ketua hanya dapat diubah atau dihapus oleh Ketua"
+                  >
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Dikelola Ketua
+                  </span>
+                ) : (
                 <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
                   <button
                     type="button"
@@ -273,6 +283,7 @@ export default function Pengumuman() {
                     <Trash2 className="h-3.5 w-3.5" /> Hapus
                   </button>
                 </div>
+                )}
               </div>
               <p className={`mt-3 whitespace-pre-line text-sm leading-relaxed ${c.text}`}>{p.isi}</p>
             </article>

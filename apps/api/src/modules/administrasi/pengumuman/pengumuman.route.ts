@@ -5,7 +5,13 @@ import { idParam, validate } from '../../../middlewares/validate.middleware';
 import { PERMISSIONS } from '../../../shared/constants/permissions';
 import * as controller from './pengumuman.controller';
 
-const createSchema = z.object({ judul: z.string().trim().min(3), isi: z.string().min(1) });
+// `penting` harus ada di skema; field yang tidak tercantum dibuang oleh zod,
+// sehingga tanda "Penting" dari form tidak akan pernah tersimpan.
+const createSchema = z.object({
+  judul: z.string().trim().min(3),
+  isi: z.string().min(1),
+  penting: z.boolean().optional(),
+});
 const updateSchema = createSchema.partial();
 
 const router = Router();

@@ -1,71 +1,48 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ChangeEvent, FormEvent, ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import {
   Bell,
+  Crown,
   Eye,
-  EyeOff,
-  FileText,
   Megaphone,
   Pencil,
   Plus,
   Search,
   Send,
+  Star,
   Trash2,
+  UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file dashboard Anda
 import { useTheme } from "../../contexts/ThemeContext";
+import BadgePembuat from "../../components/BadgePembuat";
+import {
+  pengumumanStore,
+  usePengumuman,
+  type Pengumuman,
+  type PengumumanInput,
+} from "../../data/pengumuman";
 
-// ===================== Types =====================
-type KategoriPengumuman = "Umum" | "Penting" | "Kegiatan" | "Keuangan";
-type TargetPengumuman = "Semua" | "Pengurus" | "Anggota";
-type StatusPengumuman = "Terbit" | "Draft";
+/**
+ * Halaman pengumuman ADMIN (Ketua). Memakai data bersama (pengumumanStore) sehingga
+ * pengumuman Ketua sampai ke sekretaris dan anggota, dengan penanda "Dari Ketua".
+ * Pembuat diisi server dari token login, bukan dari form ini.
+ */
 
-interface Pengumuman {
-  id: number;
-  judul: string;
-  isi: string;
-  kategori: KategoriPengumuman;
-  target: TargetPengumuman;
-  status: StatusPengumuman;
-  tanggal: string; // YYYY-MM-DD
-}
+// ===================== Types & Constants =====================
+const FILTER_OPSI = ["Semua", "Penting", "Dari Ketua", "Dari Sekretaris"] as const;
+type Filter = (typeof FILTER_OPSI)[number];
 
-type PengumumanForm = Omit<Pengumuman, "id" | "tanggal">;
-
-// ===================== Constants =====================
-const DAFTAR_KATEGORI: KategoriPengumuman[] = ["Umum", "Penting", "Kegiatan", "Keuangan"];
-const DAFTAR_TARGET: TargetPengumuman[] = ["Semua", "Pengurus", "Anggota"];
-
-const FILTER_KATEGORI: readonly (KategoriPengumuman | "Semua")[] = ["Semua", ...DAFTAR_KATEGORI];
-const FILTER_STATUS: readonly (StatusPengumuman | "Semua")[] = ["Semua", "Terbit", "Draft"];
-
-const FORM_KOSONG: PengumumanForm = {
-  judul: "",
-  isi: "",
-  kategori: "Umum",
-  target: "Semua",
-  status: "Draft",
-};
-
-// Ganti dengan data dari API/backend Anda.
-const DATA_AWAL: Pengumuman[] = [
-  { id: 1, judul: "Rapat Evaluasi Bulanan", isi: "Diberitahukan kepada seluruh pengurus bahwa rapat evaluasi bulanan akan dilaksanakan pada Selasa, 10 November 2026 pukul 19.30 WIB di Aula Utama. Mohon hadir tepat waktu.", kategori: "Penting", target: "Pengurus", status: "Terbit", tanggal: "2026-11-05" },
-  { id: 2, judul: "Jadwal Bakti Sosial Lingkungan", isi: "Kegiatan bakti sosial akan dilaksanakan pada 15 November 2026 di Taman Kota. Anggota yang ingin ikut dapat mendaftar ke sekretariat paling lambat 12 November.", kategori: "Kegiatan", target: "Semua", status: "Terbit", tanggal: "2026-11-03" },
-  { id: 3, judul: "Pengingat Iuran Bulan November", isi: "Mohon kepada seluruh anggota untuk melunasi iuran bulan November paling lambat tanggal 15 melalui bendahara.", kategori: "Keuangan", target: "Anggota", status: "Terbit", tanggal: "2026-11-01" },
-  { id: 4, judul: "Perubahan Jam Sekretariat", isi: "Mulai Desember 2026, sekretariat buka pukul 09.00–16.00 WIB pada hari kerja.", kategori: "Umum", target: "Semua", status: "Draft", tanggal: "2026-11-06" },
-];
+const FORM_KOSONG: PengumumanInput = { judul: "", isi: "", penting: false };
 
 // ===================== Token warna sesuai tema =====================
-// Pola yang sama dengan AdminDashboard: gelap = kartu kaca + aksen lime-300,
-// terang = kartu putih + aksen lime-400/700.
 const DARK = {
   panel: "rounded-3xl border border-white/10 bg-white/[0.04] p-6",
   title: "text-white",
   text: "text-white/70",
   muted: "text-white/45",
-  line: "border-white/10",
   iconWrap: "border-white/10 bg-white/[0.06] text-lime-300",
   segment: "border-white/10 bg-white/[0.04]",
   segActive: "bg-lime-300 text-[#10150c]",
@@ -83,6 +60,9 @@ const DARK = {
     "border-white/10 bg-white/[0.06] text-white/60 enabled:hover:border-lime-300/40 enabled:hover:text-lime-300",
   modal: "border-white/10 bg-[#12170e] text-white",
   overlay: "bg-black/70 backdrop-blur-sm",
+  fieldError: "text-red-300",
+  checkbox: "accent-lime-300",
+  pentingBorder: "border-l-rose-400",
   tone: {
     lime: "bg-lime-300/15 text-lime-300",
     red: "bg-red-400/15 text-red-300",
@@ -96,7 +76,6 @@ const LIGHT: typeof DARK = {
   title: "text-slate-900",
   text: "text-slate-600",
   muted: "text-slate-400",
-  line: "border-slate-200",
   iconWrap: "border-lime-200 bg-lime-50 text-lime-700",
   segment: "border-slate-200 bg-slate-50",
   segActive: "bg-lime-400 text-[#10150c]",
@@ -113,6 +92,9 @@ const LIGHT: typeof DARK = {
     "border-slate-200 bg-white text-slate-500 enabled:hover:border-lime-400 enabled:hover:text-lime-700",
   modal: "border-slate-200 bg-white text-slate-900",
   overlay: "bg-slate-900/40 backdrop-blur-sm",
+  fieldError: "text-red-700",
+  checkbox: "accent-lime-600",
+  pentingBorder: "border-l-red-400",
   tone: {
     lime: "bg-lime-100 text-lime-800",
     red: "bg-red-100 text-red-600",
@@ -127,13 +109,6 @@ const useC = () => {
 };
 
 type Tone = keyof typeof DARK.tone;
-
-const toneKategori: Record<KategoriPengumuman, Tone> = {
-  Umum: "neutral",
-  Penting: "red",
-  Kegiatan: "lime",
-  Keuangan: "amber",
-};
 
 // Kelas bentuk (warna ada di token `c.input`, dll.)
 const pillField = "rounded-full border px-4 py-2.5 text-sm outline-none transition-colors";
@@ -151,35 +126,18 @@ const formatTanggal = (tanggal: string): string =>
     year: "numeric",
   });
 
-// Tanggal hari ini (zona waktu lokal) dalam format YYYY-MM-DD.
-// toISOString() memakai UTC sehingga dini hari WIB bisa terbaca kemarin.
-const hariIniLokal = (): string => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-
 // ===================== Sub-komponen =====================
 interface StatCardProps {
   label: string;
   value: string;
   sub?: string;
-  badge?: string;
-  badgeTone?: "lime" | "red";
   icon: LucideIcon;
+  tone?: Tone;
   /** Kartu lime penuh, seperti kartu "My Card" pada gambar referensi. */
   accent?: boolean;
 }
 
-function StatCard({
-  label,
-  value,
-  sub,
-  badge,
-  badgeTone = "lime",
-  icon: Icon,
-  accent = false,
-}: StatCardProps) {
+function StatCard({ label, value, sub, icon: Icon, accent = false }: StatCardProps) {
   const c = useC();
   const shell = accent
     ? "rounded-3xl border border-lime-300/60 bg-lime-300 p-6 text-[#10150c] shadow-[0_0_32px_rgba(190,242,100,0.18)]"
@@ -187,7 +145,6 @@ function StatCard({
   const labelCls = accent ? "text-[#10150c]/70" : c.text;
   const iconCls = accent ? "border-[#10150c]/15 bg-[#10150c]/10 text-[#10150c]" : c.iconWrap;
   const valueCls = accent ? "text-[#10150c]" : c.title;
-  const badgeCls = accent ? "bg-[#10150c]/10 text-[#10150c]" : c.tone[badgeTone];
   const subCls = accent ? "text-[#10150c]/65" : c.muted;
 
   return (
@@ -203,14 +160,7 @@ function StatCard({
         {value}
       </p>
 
-      {(badge || sub) && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-          {badge && (
-            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badgeCls}`}>{badge}</span>
-          )}
-          {sub && <p className={`min-w-0 text-xs ${subCls}`}>{sub}</p>}
-        </div>
-      )}
+      {sub && <p className={`mt-3 min-w-0 text-xs ${subCls}`}>{sub}</p>}
     </div>
   );
 }
@@ -301,15 +251,22 @@ function Modal({ title, onClose, children, size = "lg" }: ModalProps) {
 export default function PengumumanAdmin() {
   const c = useC();
 
-  const [data, setData] = useState<Pengumuman[]>(DATA_AWAL);
+  // Data bersama dari backend (sama dengan halaman sekretaris dan anggota)
+  const data = usePengumuman();
+
   const [search, setSearch] = useState<string>("");
-  const [filterKategori, setFilterKategori] = useState<KategoriPengumuman | "Semua">("Semua");
-  const [filterStatus, setFilterStatus] = useState<StatusPengumuman | "Semua">("Semua");
+  const [filter, setFilter] = useState<Filter>("Semua");
 
   const [showForm, setShowForm] = useState<boolean>(false);
   const [editId, setEditId] = useState<number | null>(null);
-  const [form, setForm] = useState<PengumumanForm>(FORM_KOSONG);
+  const [form, setForm] = useState<PengumumanInput>(FORM_KOSONG);
+  const [formError, setFormError] = useState<string>("");
+  const [menyimpan, setMenyimpan] = useState<boolean>(false);
+
   const [deleteTarget, setDeleteTarget] = useState<Pengumuman | null>(null);
+  const [deleteError, setDeleteError] = useState<string>("");
+  const [menghapus, setMenghapus] = useState<boolean>(false);
+
   const [detail, setDetail] = useState<Pengumuman | null>(null);
 
   const filtered = useMemo(() => {
@@ -318,35 +275,37 @@ export default function PengumumanAdmin() {
       .filter((p) => {
         const cocokSearch =
           !q || p.judul.toLowerCase().includes(q) || p.isi.toLowerCase().includes(q);
-        const cocokKategori = filterKategori === "Semua" || p.kategori === filterKategori;
-        const cocokStatus = filterStatus === "Semua" || p.status === filterStatus;
-        return cocokSearch && cocokKategori && cocokStatus;
+        const cocokFilter =
+          filter === "Semua" ||
+          (filter === "Penting" && p.penting) ||
+          (filter === "Dari Ketua" && p.pembuat === "Ketua") ||
+          (filter === "Dari Sekretaris" && p.pembuat === "Sekretaris");
+        return cocokSearch && cocokFilter;
       })
-      .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
-  }, [data, search, filterKategori, filterStatus]);
+      .sort(
+        (a, b) =>
+          Number(b.penting) - Number(a.penting) ||
+          b.tanggal.localeCompare(a.tanggal) ||
+          b.id - a.id,
+      );
+  }, [data, search, filter]);
 
-  const totalTerbit = data.filter((p) => p.status === "Terbit").length;
-  const totalDraft = data.length - totalTerbit;
-  const totalPenting = data.filter(
-    (p) => p.status === "Terbit" && p.kategori === "Penting",
-  ).length;
+  const totalPenting = data.filter((p) => p.penting).length;
+  const totalKetua = data.filter((p) => p.pembuat === "Ketua").length;
+  const totalSekretaris = data.filter((p) => p.pembuat === "Sekretaris").length;
 
   // ---------- Handlers ----------
   const bukaTambah = () => {
     setEditId(null);
     setForm(FORM_KOSONG);
+    setFormError("");
     setShowForm(true);
   };
 
   const bukaEdit = (p: Pengumuman) => {
     setEditId(p.id);
-    setForm({
-      judul: p.judul,
-      isi: p.isi,
-      kategori: p.kategori,
-      target: p.target,
-      status: p.status,
-    });
+    setForm({ judul: p.judul, isi: p.isi, penting: p.penting });
+    setFormError("");
     setShowForm(true);
   };
 
@@ -354,38 +313,49 @@ export default function PengumumanAdmin() {
     setShowForm(false);
     setEditId(null);
     setForm(FORM_KOSONG);
+    setFormError("");
   };
 
-  const handleChange = (
-    e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
-  ) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (editId !== null) {
-      setData((prev) => prev.map((p) => (p.id === editId ? { ...p, ...form } : p)));
-    } else {
-      const idBaru = data.length ? Math.max(...data.map((p) => p.id)) + 1 : 1;
-      setData((prev) => [...prev, { id: idBaru, tanggal: hariIniLokal(), ...form }]);
+    if (menyimpan) return;
+    if (form.judul.trim().length < 3) return setFormError("Judul minimal 3 karakter.");
+    if (!form.isi.trim()) return setFormError("Isi pengumuman wajib diisi.");
+
+    const payload: PengumumanInput = {
+      ...form,
+      judul: form.judul.trim(),
+      isi: form.isi.trim(),
+    };
+
+    setMenyimpan(true);
+    try {
+      if (editId !== null) await pengumumanStore.update(editId, payload);
+      else await pengumumanStore.add(payload);
+      tutupForm();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Gagal menyimpan.");
+    } finally {
+      setMenyimpan(false);
     }
-    tutupForm();
   };
 
-  const toggleStatus = (id: number) => {
-    setData((prev) =>
-      prev.map((p) =>
-        p.id === id ? { ...p, status: p.status === "Terbit" ? "Draft" : "Terbit" } : p,
-      ),
-    );
-  };
-
-  const konfirmasiHapus = () => {
-    if (!deleteTarget) return;
-    setData((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+  const tutupHapus = () => {
     setDeleteTarget(null);
+    setDeleteError("");
+  };
+
+  const konfirmasiHapus = async () => {
+    if (!deleteTarget || menghapus) return;
+    setMenghapus(true);
+    try {
+      await pengumumanStore.remove(deleteTarget.id);
+      tutupHapus();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Gagal menghapus.");
+    } finally {
+      setMenghapus(false);
+    }
   };
 
   // ---------- Render ----------
@@ -394,16 +364,12 @@ export default function PengumumanAdmin() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className={`text-2xl font-semibold tracking-tight sm:text-3xl ${c.title}`}>
-              Pengumuman
-            </h1>
-            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${c.tone.lime}`}>
-              {totalTerbit} terbit
-            </span>
-          </div>
+          <h1 className={`text-2xl font-semibold tracking-tight sm:text-3xl ${c.title}`}>
+            Pengumuman
+          </h1>
           <p className={`mt-1 text-sm ${c.muted}`}>
-            Buat, terbitkan, dan kelola informasi untuk pengurus dan anggota.
+            Buat dan kelola pengumuman untuk pengurus dan anggota. Pengumuman Anda ditandai
+            "Dari Ketua".
           </p>
         </div>
 
@@ -419,27 +385,26 @@ export default function PengumumanAdmin() {
           accent
           label="Total Pengumuman"
           value={String(data.length)}
-          sub="Semua kategori"
+          sub="Semua pembuat"
           icon={Megaphone}
         />
         <StatCard
-          label="Sudah Terbit"
-          value={String(totalTerbit)}
-          sub="Terlihat oleh target"
-          icon={Send}
-        />
-        <StatCard
-          label="Masih Draft"
-          value={String(totalDraft)}
-          sub="Belum diterbitkan"
-          icon={FileText}
-        />
-        <StatCard
-          label="Penting Aktif"
+          label="Penting"
           value={String(totalPenting)}
-          badgeTone="red"
-          sub="Terbit, kategori Penting"
+          sub="Tampil paling atas"
           icon={Bell}
+        />
+        <StatCard
+          label="Dari Ketua"
+          value={String(totalKetua)}
+          sub="Dibuat oleh admin"
+          icon={Crown}
+        />
+        <StatCard
+          label="Dari Sekretaris"
+          value={String(totalSekretaris)}
+          sub="Dibuat oleh sekretaris"
+          icon={UserRound}
         />
       </section>
 
@@ -458,20 +423,7 @@ export default function PengumumanAdmin() {
             className={`${pillField} w-full pl-10 ${c.input}`}
           />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Segment
-            label="Filter kategori"
-            options={FILTER_KATEGORI}
-            value={filterKategori}
-            onChange={setFilterKategori}
-          />
-          <Segment
-            label="Filter status"
-            options={FILTER_STATUS}
-            value={filterStatus}
-            onChange={setFilterStatus}
-          />
-        </div>
+        <Segment label="Filter pengumuman" options={FILTER_OPSI} value={filter} onChange={setFilter} />
       </section>
 
       {/* Daftar */}
@@ -481,70 +433,49 @@ export default function PengumumanAdmin() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filtered.map((p) => {
-            const tone = toneKategori[p.kategori];
-            return (
-              <article key={p.id} className={`${c.panel} flex gap-4`}>
-                <span
-                  className={`hidden h-11 w-11 shrink-0 place-items-center rounded-full sm:grid ${c.tone[tone]}`}
+          {filtered.map((p) => (
+            <article
+              key={p.id}
+              className={`${c.panel} ${p.penting ? `border-l-4 ${c.pentingBorder}` : ""}`}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {p.penting && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${c.tone.red}`}
+                  >
+                    <Star className="h-3 w-3" aria-hidden="true" /> Penting
+                  </span>
+                )}
+                <BadgePembuat pembuat={p.pembuat} nama={p.penulisNama} />
+                <span className={`ml-auto text-xs ${c.muted}`}>{formatTanggal(p.tanggal)}</span>
+              </div>
+
+              <h3 className={`mt-3 text-lg font-semibold ${c.title}`}>{p.judul}</h3>
+              <p className={`mt-1 line-clamp-2 text-sm leading-relaxed ${c.text}`}>{p.isi}</p>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" onClick={() => setDetail(p)} className={`${btnSmall} ${c.btnGhost}`}>
+                  <Eye className="h-3.5 w-3.5" />
+                  Lihat
+                </button>
+                <button type="button" onClick={() => bukaEdit(p)} className={`${btnSmall} ${c.btnGhost}`}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError("");
+                    setDeleteTarget(p);
+                  }}
+                  className={`${btnSmall} ${c.btnGhostDanger}`}
                 >
-                  <Megaphone className="h-5 w-5" />
-                </span>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${c.tone[tone]}`}>
-                      {p.kategori}
-                    </span>
-                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${c.tone.neutral}`}>
-                      Untuk: {p.target}
-                    </span>
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        p.status === "Terbit"
-                          ? c.tone.lime
-                          : `border border-dashed ${c.line} ${c.tone.neutral}`
-                      }`}
-                    >
-                      {p.status}
-                    </span>
-                    <span className={`ml-auto text-xs ${c.muted}`}>{formatTanggal(p.tanggal)}</span>
-                  </div>
-
-                  <h3 className={`mt-3 text-lg font-semibold ${c.title}`}>{p.judul}</h3>
-                  <p className={`mt-1 line-clamp-2 text-sm leading-relaxed ${c.text}`}>{p.isi}</p>
-
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => setDetail(p)} className={`${btnSmall} ${c.btnGhost}`}>
-                      <Eye className="h-3.5 w-3.5" />
-                      Lihat
-                    </button>
-                    <button type="button" onClick={() => toggleStatus(p.id)} className={`${btnSmall} ${c.btnGhost}`}>
-                      {p.status === "Terbit" ? (
-                        <>
-                          <EyeOff className="h-3.5 w-3.5" />
-                          Jadikan Draft
-                        </>
-                      ) : (
-                        <>
-                          <Send className="h-3.5 w-3.5" />
-                          Terbitkan
-                        </>
-                      )}
-                    </button>
-                    <button type="button" onClick={() => bukaEdit(p)} className={`${btnSmall} ${c.btnGhost}`}>
-                      <Pencil className="h-3.5 w-3.5" />
-                      Edit
-                    </button>
-                    <button type="button" onClick={() => setDeleteTarget(p)} className={`${btnSmall} ${c.btnGhostDanger}`}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Hapus
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
       )}
 
@@ -552,17 +483,20 @@ export default function PengumumanAdmin() {
       {detail && (
         <Modal title="Detail Pengumuman" onClose={() => setDetail(null)}>
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${c.tone[toneKategori[detail.kategori]]}`}
-            >
-              {detail.kategori}
-            </span>
-            <span className={`rounded-full px-3 py-1 text-xs font-medium ${c.tone.neutral}`}>
-              Untuk: {detail.target}
-            </span>
+            {detail.penting && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${c.tone.red}`}
+              >
+                <Star className="h-3 w-3" aria-hidden="true" /> Penting
+              </span>
+            )}
+            <BadgePembuat pembuat={detail.pembuat} nama={detail.penulisNama} />
             <span className={`ml-auto text-xs ${c.muted}`}>{formatTanggal(detail.tanggal)}</span>
           </div>
           <h3 className={`mt-4 text-xl font-semibold ${c.title}`}>{detail.judul}</h3>
+          {detail.penulisNama && (
+            <p className={`mt-1 text-xs ${c.muted}`}>Ditulis oleh {detail.penulisNama}</p>
+          )}
           <p className={`mt-3 whitespace-pre-line text-sm leading-relaxed ${c.text}`}>{detail.isi}</p>
           <div className="mt-6 flex justify-end">
             <button type="button" onClick={() => setDetail(null)} className={`${btnBase} border ${c.btnGhost}`}>
@@ -575,60 +509,60 @@ export default function PengumumanAdmin() {
       {/* Modal Tambah / Edit */}
       {showForm && (
         <Modal title={editId !== null ? "Edit Pengumuman" : "Buat Pengumuman"} onClose={tutupForm}>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div>
               <label htmlFor="judul" className={`mb-1.5 block text-sm font-medium ${c.text}`}>
                 Judul
               </label>
-              <input id="judul" name="judul" value={form.judul} onChange={handleChange} required className={`${fieldBase} ${c.input}`} placeholder="Judul pengumuman" />
+              <input
+                id="judul"
+                name="judul"
+                value={form.judul}
+                onChange={(e) => setForm({ ...form, judul: e.target.value })}
+                className={`${fieldBase} ${c.input}`}
+                placeholder="Judul pengumuman"
+                autoFocus
+              />
             </div>
             <div>
               <label htmlFor="isi" className={`mb-1.5 block text-sm font-medium ${c.text}`}>
                 Isi Pengumuman
               </label>
-              <textarea id="isi" name="isi" value={form.isi} onChange={handleChange} required rows={5} className={`${fieldBase} ${c.input}`} placeholder="Tulis isi pengumuman..." />
+              <textarea
+                id="isi"
+                name="isi"
+                value={form.isi}
+                onChange={(e) => setForm({ ...form, isi: e.target.value })}
+                rows={5}
+                className={`${fieldBase} ${c.input}`}
+                placeholder="Tulis isi pengumuman..."
+              />
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <label htmlFor="kategori" className={`mb-1.5 block text-sm font-medium ${c.text}`}>
-                  Kategori
-                </label>
-                <select id="kategori" name="kategori" value={form.kategori} onChange={handleChange} className={`${fieldBase} ${c.input}`}>
-                  {DAFTAR_KATEGORI.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="target" className={`mb-1.5 block text-sm font-medium ${c.text}`}>
-                  Ditujukan
-                </label>
-                <select id="target" name="target" value={form.target} onChange={handleChange} className={`${fieldBase} ${c.input}`}>
-                  {DAFTAR_TARGET.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="status" className={`mb-1.5 block text-sm font-medium ${c.text}`}>
-                  Status
-                </label>
-                <select id="status" name="status" value={form.status} onChange={handleChange} className={`${fieldBase} ${c.input}`}>
-                  <option value="Draft">Draft</option>
-                  <option value="Terbit">Terbit</option>
-                </select>
-              </div>
-            </div>
+            <label className={`flex cursor-pointer items-center gap-2 text-sm ${c.text}`}>
+              <input
+                type="checkbox"
+                checked={form.penting}
+                onChange={(e) => setForm({ ...form, penting: e.target.checked })}
+                className={`h-4 w-4 rounded ${c.checkbox}`}
+              />
+              Tandai sebagai penting (tampil paling atas)
+            </label>
+            {formError && (
+              <p role="alert" className={`text-sm ${c.fieldError}`}>
+                {formError}
+              </p>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={tutupForm} className={`${btnBase} border ${c.btnGhost}`}>
                 Batal
               </button>
-              <button type="submit" className={`${btnBase} ${c.btnPrimary}`}>
-                {editId !== null ? "Simpan Perubahan" : "Simpan"}
+              <button
+                type="submit"
+                disabled={menyimpan}
+                className={`${btnBase} disabled:cursor-not-allowed disabled:opacity-70 ${c.btnPrimary}`}
+              >
+                <Send className="h-4 w-4" />
+                {menyimpan ? "Menyimpan..." : editId !== null ? "Simpan Perubahan" : "Publikasikan"}
               </button>
             </div>
           </form>
@@ -637,17 +571,27 @@ export default function PengumumanAdmin() {
 
       {/* Modal Konfirmasi Hapus */}
       {deleteTarget && (
-        <Modal title="Hapus Pengumuman?" size="sm" onClose={() => setDeleteTarget(null)}>
+        <Modal title="Hapus Pengumuman?" size="sm" onClose={tutupHapus}>
           <p className={`text-sm ${c.text}`}>
             Pengumuman <span className={`font-semibold ${c.title}`}>{deleteTarget.judul}</span> akan
             dihapus dan tidak dapat dikembalikan.
           </p>
+          {deleteError && (
+            <p role="alert" className={`mt-3 text-sm ${c.fieldError}`}>
+              {deleteError}
+            </p>
+          )}
           <div className="mt-5 flex justify-end gap-2">
-            <button type="button" onClick={() => setDeleteTarget(null)} className={`${btnBase} border ${c.btnGhost}`}>
+            <button type="button" onClick={tutupHapus} className={`${btnBase} border ${c.btnGhost}`}>
               Batal
             </button>
-            <button type="button" onClick={konfirmasiHapus} className={`${btnBase} ${c.btnDanger}`}>
-              Hapus
+            <button
+              type="button"
+              onClick={konfirmasiHapus}
+              disabled={menghapus}
+              className={`${btnBase} disabled:cursor-not-allowed disabled:opacity-70 ${c.btnDanger}`}
+            >
+              {menghapus ? "Menghapus..." : "Hapus"}
             </button>
           </div>
         </Modal>
