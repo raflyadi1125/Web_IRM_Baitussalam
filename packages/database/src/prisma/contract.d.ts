@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'80a26acc26d21f69f0c36207d7cec4d911a07d252aafdce8b0c3e9eeab9d6091'>;
+  StorageHashBase<'951de5fc84b3235bb165ab44cabd10310b35ea5172a6073224e5d9fb6f71657f'>;
 export type ExecutionHash =
   ExecutionHashBase<'6e3d16c36ebaf4abc5a132d532552a68c004e31d8fcc50d6b214cf16b6d081ce'>;
 export type ProfileHash =
@@ -280,6 +280,12 @@ type FieldTypeOverrides = {
           readonly input: 'DRAFT' | 'DIJADWALKAN' | 'BERLANGSUNG' | 'SELESAI' | 'DIBATALKAN';
         };
       };
+      readonly Pengurus: {
+        readonly status: {
+          readonly output: 'AKTIF' | 'NONAKTIF';
+          readonly input: 'AKTIF' | 'NONAKTIF';
+        };
+      };
       readonly Surat: {
         readonly jenis: { readonly output: 'MASUK' | 'KELUAR'; readonly input: 'MASUK' | 'KELUAR' };
       };
@@ -363,6 +369,12 @@ type ColumnTypeOverrides = {
       readonly status: {
         readonly output: 'DRAFT' | 'DIJADWALKAN' | 'BERLANGSUNG' | 'SELESAI' | 'DIBATALKAN';
         readonly input: 'DRAFT' | 'DIJADWALKAN' | 'BERLANGSUNG' | 'SELESAI' | 'DIBATALKAN';
+      };
+    };
+    readonly Pengurus: {
+      readonly status: {
+        readonly output: 'AKTIF' | 'NONAKTIF';
+        readonly input: 'AKTIF' | 'NONAKTIF';
       };
     };
     readonly Surat: {
@@ -571,14 +583,14 @@ export namespace Models {
     readonly [RelationKeys]?: 'dibuatOleh';
   };
   export type public_Pengurus = {
-    divisi: FieldOutputTypes['public']['Pengurus']['divisi'];
+    email: FieldOutputTypes['public']['Pengurus']['email'];
     id: FieldOutputTypes['public']['Pengurus']['id'];
     jabatan: FieldOutputTypes['public']['Pengurus']['jabatan'];
-    periodeId: FieldOutputTypes['public']['Pengurus']['periodeId'];
-    userId: FieldOutputTypes['public']['Pengurus']['userId'];
-    periode: public_PeriodeKepengurusan;
-    user: public_User;
-    readonly [RelationKeys]?: 'periode' | 'user';
+    nama: FieldOutputTypes['public']['Pengurus']['nama'];
+    noHp: FieldOutputTypes['public']['Pengurus']['noHp'];
+    periode: FieldOutputTypes['public']['Pengurus']['periode'];
+    status: FieldOutputTypes['public']['Pengurus']['status'];
+    readonly [RelationKeys]?: never;
   };
   export type public_PeriodeKepengurusan = {
     aktif: FieldOutputTypes['public']['PeriodeKepengurusan']['aktif'];
@@ -587,8 +599,7 @@ export namespace Models {
     nama: FieldOutputTypes['public']['PeriodeKepengurusan']['nama'];
     selesai: FieldOutputTypes['public']['PeriodeKepengurusan']['selesai'];
     kegiatan: public_Kegiatan[];
-    pengurus: public_Pengurus[];
-    readonly [RelationKeys]?: 'kegiatan' | 'pengurus';
+    readonly [RelationKeys]?: 'kegiatan';
   };
   export type public_RencanaAnggaran = {
     createdAt: FieldOutputTypes['public']['RencanaAnggaran']['createdAt'];
@@ -660,7 +671,6 @@ export namespace Models {
     panitia: public_PanitiaKegiatan[];
     pembayaran: public_Pembayaran[];
     pengumumanDibuat: public_Pengumuman[];
-    pengurus: public_Pengurus[];
     suratDibuat: public_Surat[];
     transaksiDicatat: public_Transaksi[];
     transaksiDisetujui: public_Transaksi[];
@@ -676,7 +686,6 @@ export namespace Models {
       | 'panitia'
       | 'pembayaran'
       | 'pengumumanDibuat'
-      | 'pengurus'
       | 'suratDibuat'
       | 'transaksiDicatat'
       | 'transaksiDisetujui';
@@ -1833,10 +1842,10 @@ type ContractBase = Omit<
             };
             readonly Pengurus: {
               columns: {
-                readonly divisi: {
+                readonly email: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
+                  readonly nullable: false;
                   readonly many: false;
                 };
                 readonly id: {
@@ -1855,61 +1864,39 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly periodeId: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
+                readonly nama: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly userId: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
+                readonly noHp: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly periode: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'AKTIF'>;
+                  };
                   readonly many: false;
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['userId', 'periodeId'] }];
-              indexes: readonly [
-                {
-                  readonly name: 'Pengurus_periodeId_idx_ba54dc70';
-                  readonly prefix: 'Pengurus_periodeId_idx';
-                  readonly columns: readonly ['periodeId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'Pengurus_userId_idx_a489d58a';
-                  readonly prefix: 'Pengurus_userId_idx';
-                  readonly columns: readonly ['userId'];
-                  readonly unique: false;
-                },
-              ];
-              foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'Pengurus';
-                    readonly columns: readonly ['userId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'User';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'Pengurus';
-                    readonly columns: readonly ['periodeId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'PeriodeKepengurusan';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-              ];
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
             };
             readonly PeriodeKepengurusan: {
               columns: {
@@ -2484,6 +2471,10 @@ type ContractBase = Omit<
             readonly StatusKehadiran: {
               readonly kind: 'valueSet';
               readonly values: readonly ['HADIR', 'IZIN', 'SAKIT', 'ALPA'];
+            };
+            readonly StatusPengurus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['AKTIF', 'NONAKTIF'];
             };
             readonly StatusTransaksi: {
               readonly kind: 'valueSet';
@@ -3481,8 +3472,8 @@ type ContractBase = Omit<
           };
           readonly Pengurus: {
             readonly fields: {
-              readonly divisi: {
-                readonly nullable: true;
+              readonly email: {
+                readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly id: {
@@ -3493,47 +3484,35 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly periodeId: {
+              readonly nama: {
                 readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly userId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              readonly noHp: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-            };
-            readonly relations: {
               readonly periode: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'PeriodeKepengurusan';
-                };
-                readonly cardinality: 'N:1';
                 readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['periodeId'];
-                  readonly targetFields: readonly ['id'];
-                };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly user: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
-                readonly cardinality: 'N:1';
+              readonly status: {
                 readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['userId'];
-                  readonly targetFields: readonly ['id'];
-                };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
             };
+            readonly relations: Record<string, never>;
             readonly storage: {
               readonly table: 'Pengurus';
               readonly namespaceId: 'public';
               readonly fields: {
-                readonly divisi: { readonly column: 'divisi' };
+                readonly email: { readonly column: 'email' };
                 readonly id: { readonly column: 'id' };
                 readonly jabatan: { readonly column: 'jabatan' };
-                readonly periodeId: { readonly column: 'periodeId' };
-                readonly userId: { readonly column: 'userId' };
+                readonly nama: { readonly column: 'nama' };
+                readonly noHp: { readonly column: 'noHp' };
+                readonly periode: { readonly column: 'periode' };
+                readonly status: { readonly column: 'status' };
               };
             };
           };
@@ -3571,17 +3550,6 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'Kegiatan';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['periodeId'];
-                };
-              };
-              readonly pengurus: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Pengurus';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -4079,17 +4047,6 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['dibuatOlehId'];
                 };
               };
-              readonly pengurus: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Pengurus';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['userId'];
-                };
-              };
               readonly suratDibuat: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -4227,6 +4184,13 @@ type ContractBase = Omit<
               { readonly name: 'ALPA'; readonly value: 'ALPA' },
             ];
           };
+          readonly StatusPengurus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'AKTIF'; readonly value: 'AKTIF' },
+              { readonly name: 'NONAKTIF'; readonly value: 'NONAKTIF' },
+            ];
+          };
           readonly StatusTransaksi: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
@@ -4297,6 +4261,10 @@ type ContractBase = Omit<
             { readonly name: 'IZIN'; readonly value: 'IZIN' },
             { readonly name: 'SAKIT'; readonly value: 'SAKIT' },
             { readonly name: 'ALPA'; readonly value: 'ALPA' },
+          ];
+          readonly StatusPengurus: readonly [
+            { readonly name: 'AKTIF'; readonly value: 'AKTIF' },
+            { readonly name: 'NONAKTIF'; readonly value: 'NONAKTIF' },
           ];
           readonly StatusTransaksi: readonly [
             { readonly name: 'MENUNGGU'; readonly value: 'MENUNGGU' },

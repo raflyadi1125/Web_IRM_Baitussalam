@@ -4,7 +4,6 @@ import { buildMeta } from '../../shared/utils/pagination';
 import { logAudit } from '../audit/audit.service';
 import type { CreateKegiatanInput, ListKegiatanQuery, UpdateKegiatanInput } from './kegiatan.validation';
 
-// Ubah semua nilai Date menjadi Temporal.Instant
 const keInstant = <T extends object>(data: T) =>
   Object.fromEntries(
     Object.entries(data).map(([k, v]) => [
@@ -13,8 +12,23 @@ const keInstant = <T extends object>(data: T) =>
     ]),
   ) as any;
 
-// Escape karakter khusus LIKE agar pencarian "50%" tidak dianggap pola.
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+
+const ambilPenanggungJawab = (deskripsi?: string | null): string => {
+  const m = (deskripsi ?? '').match(/^PJ: ([^\n\r]*)/);
+  return m ? m[1].trim() : '';
+};
+
+// Penanggung jawab wajib pengurus yang berstatus AKTIF
+const pastikanPenanggungJawab = async (deskripsi?: string | null) => {
+  const nama = ambilPenanggungJawab(deskripsi);
+  if (!nama) throw new AppError('Penanggung jawab wajib dipilih dari pengurus aktif', 400);
+
+  const pengurus = await db.orm.public.Pengurus.where({ nama, status: 'AKTIF' }).first();
+  if (!pengurus) {
+    throw new AppError(`"${nama}" bukan pengurus aktif, tidak bisa menjadi penanggung jawab`, 400);
+  }
+};
 
 export const list = async ({ status, periodeId, search, page, limit }: ListKegiatanQuery) => {
   const base = db.orm.public.Kegiatan.where((k) =>
@@ -51,6 +65,7 @@ export const getById = async (id: number) => {
 };
 
 export const create = async (input: CreateKegiatanInput, actorId: number) => {
+  await pastikanPenanggungJawab(input.deskripsi);
   const item = await db.orm.public.Kegiatan.create({ ...keInstant(input), dibuatOlehId: actorId });
   await logAudit(actorId, 'CREATE', 'Kegiatan', item.id, { judul: item.judul });
   return item;
@@ -58,6 +73,7 @@ export const create = async (input: CreateKegiatanInput, actorId: number) => {
 
 export const update = async (id: number, input: UpdateKegiatanInput, actorId: number) => {
   if (Object.keys(input).length === 0) throw new AppError('Tidak ada data yang diubah', 400);
+  if (input.deskripsi !== undefined) await pastikanPenanggungJawab(input.deskripsi);
   const item = await db.orm.public.Kegiatan.where({ id }).update(keInstant(input));
   if (!item) throw new AppError('Kegiatan tidak ditemukan', 404);
   await logAudit(actorId, 'UPDATE', 'Kegiatan', id, { fields: Object.keys(input) });

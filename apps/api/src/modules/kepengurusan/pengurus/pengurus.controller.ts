@@ -2,8 +2,9 @@ import { asyncHandler, sendSuccess } from '../../../shared/utils/response';
 import * as service from './pengurus.service';
 
 export const list = asyncHandler(async (req, res) => {
-  const periodeId = req.query.periodeId ? Number(req.query.periodeId) : undefined;
-  sendSuccess(res, await service.list(periodeId));
+  const periode =
+    typeof req.query.periode === 'string' && req.query.periode ? req.query.periode : undefined;
+  sendSuccess(res, await service.list(periode));
 });
 export const getById = asyncHandler(async (req, res) => sendSuccess(res, await service.getById(Number(req.params.id))));
 export const create = asyncHandler(async (req, res) => sendSuccess(res, await service.create(req.body), 201));

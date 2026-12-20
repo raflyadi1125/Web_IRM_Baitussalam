@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
   Plus,
@@ -11,8 +11,9 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-// NOTE: sesuaikan path import ini dengan lokasi file halaman Anda
 import { useTheme } from "../../contexts/ThemeContext";
+import { pengurusService } from "../../services/pengurus";
+import type { PengurusApi, StatusPengurus } from "../../services/pengurus";
 
 // ===================== Types =====================
 type Jabatan =
@@ -25,8 +26,7 @@ type Jabatan =
 
 type Status = "Aktif" | "Nonaktif";
 
-interface Pengurus {
-  id: number;
+interface PengurusForm {
   nama: string;
   jabatan: Jabatan;
   email: string;
@@ -34,8 +34,6 @@ interface Pengurus {
   periode: string;
   status: Status;
 }
-
-type PengurusForm = Omit<Pengurus, "id">;
 
 // ===================== Constants =====================
 const DAFTAR_JABATAN: Jabatan[] = [
@@ -85,9 +83,31 @@ const inisial = (nama: string): string =>
     .map((n) => n[0].toUpperCase())
     .join("");
 
+const statusLabel = (s: StatusPengurus): Status =>
+  s === "AKTIF" ? "Aktif" : "Nonaktif";
+
+const statusApi = (s: Status): StatusPengurus =>
+  s === "Aktif" ? "AKTIF" : "NONAKTIF";
+
+const pesanError = (err: unknown): string => {
+  const e = err as {
+    response?: { data?: { message?: string; error?: string } };
+    message?: string;
+  };
+  return (
+    e?.response?.data?.message ??
+    e?.response?.data?.error ??
+    e?.message ??
+    "Terjadi kesalahan. Coba lagi."
+  );
+};
+
 // ===================== Component =====================
 export default function DataPengurus() {
-  const [data, setData] = useState<Pengurus[]>([]);
+  const [data, setData] = useState<PengurusApi[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [search, setSearch] = useState<string>("");
   const [filterJabatan, setFilterJabatan] = useState<Jabatan | "Semua">("Semua");
   const [filterStatus, setFilterStatus] = useState<Status | "Semua">("Semua");
@@ -96,7 +116,12 @@ export default function DataPengurus() {
   const [showForm, setShowForm] = useState<boolean>(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState<PengurusForm>(FORM_KOSONG);
-  const [deleteTarget, setDeleteTarget] = useState<Pengurus | null>(null);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const [deleteTarget, setDeleteTarget] = useState<PengurusApi | null>(null);
+  const [deleting, setDeleting] = useState<boolean>(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const { theme } = useTheme();
   const isDark = theme === "dark";
@@ -127,6 +152,7 @@ export default function DataPengurus() {
         danger: "bg-red-500 text-white hover:bg-red-400",
         modal: "border border-white/10 bg-[#141811] text-white",
         backdrop: "bg-black/60",
+        errorBox: "border-red-400/30 bg-red-400/10 text-red-300",
       }
     : {
         card: "border-slate-200 bg-white shadow-sm",
@@ -152,9 +178,28 @@ export default function DataPengurus() {
         danger: "bg-red-600 text-white hover:bg-red-700",
         modal: "border border-slate-200 bg-white text-slate-900",
         backdrop: "bg-slate-900/40",
+        errorBox: "border-red-200 bg-red-50 text-red-600",
       };
 
   const field = `w-full border text-sm focus:outline-none focus:ring-2 ${c.field}`;
+
+  // ---------- Muat data dari API ----------
+  const muat = useCallback(async (tampilLoading = true) => {
+    try {
+      if (tampilLoading) setLoading(true);
+      setError(null);
+      const list = await pengurusService.list();
+      setData(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setError(pesanError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void muat();
+  }, [muat]);
 
   // ---------- Filter + pagination ----------
   const filtered = useMemo(() => {
@@ -164,9 +209,10 @@ export default function DataPengurus() {
         !q ||
         p.nama.toLowerCase().includes(q) ||
         p.email.toLowerCase().includes(q) ||
-        p.noHp.includes(q);
+        (p.noHp ?? "").includes(q);
       const cocokJabatan = filterJabatan === "Semua" || p.jabatan === filterJabatan;
-      const cocokStatus = filterStatus === "Semua" || p.status === filterStatus;
+      const cocokStatus =
+        filterStatus === "Semua" || statusLabel(p.status) === filterStatus;
       return cocokSearch && cocokJabatan && cocokStatus;
     });
   }, [data, search, filterJabatan, filterStatus]);
@@ -176,7 +222,7 @@ export default function DataPengurus() {
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const pageData = filtered.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
-  const totalAktif = data.filter((p) => p.status === "Aktif").length;
+  const totalAktif = data.filter((p) => p.status === "AKTIF").length;
 
   const ringkasan = [
     { label: "Total Pengurus", nilai: data.length, icon: Users },
@@ -189,20 +235,31 @@ export default function DataPengurus() {
 
   const bukaTambah = () => {
     setEditId(null);
+    setFormError(null);
     setForm(FORM_KOSONG);
     setShowForm(true);
   };
 
-  const bukaEdit = (p: Pengurus) => {
-    const { id, ...rest } = p;
-    setEditId(id);
-    setForm(rest);
+  const bukaEdit = (p: PengurusApi) => {
+    setEditId(p.id);
+    setFormError(null);
+    setForm({
+      nama: p.nama,
+      jabatan: (DAFTAR_JABATAN as string[]).includes(p.jabatan)
+        ? (p.jabatan as Jabatan)
+        : "Anggota Seksi",
+      email: p.email,
+      noHp: p.noHp ?? "",
+      periode: p.periode,
+      status: statusLabel(p.status),
+    });
     setShowForm(true);
   };
 
   const tutupForm = () => {
     setShowForm(false);
     setEditId(null);
+    setFormError(null);
     setForm(FORM_KOSONG);
   };
 
@@ -213,23 +270,51 @@ export default function DataPengurus() {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (editId !== null) {
-      setData((prev) =>
-        prev.map((p) => (p.id === editId ? { ...p, ...form } : p))
-      );
-    } else {
-      const idBaru = data.length ? Math.max(...data.map((p) => p.id)) + 1 : 1;
-      setData((prev) => [...prev, { id: idBaru, ...form }]);
+    setSaving(true);
+    setFormError(null);
+    const payload = {
+      nama: form.nama.trim(),
+      email: form.email.trim(),
+      noHp: form.noHp.trim(),
+      jabatan: form.jabatan,
+      periode: form.periode.trim(),
+      status: statusApi(form.status),
+    };
+    try {
+      if (editId !== null) {
+        await pengurusService.update(editId, payload);
+      } else {
+        await pengurusService.create(payload);
+      }
+      await muat(false);
+      tutupForm();
+    } catch (err) {
+      setFormError(pesanError(err));
+    } finally {
+      setSaving(false);
     }
-    tutupForm();
   };
 
-  const konfirmasiHapus = () => {
+  const konfirmasiHapus = async () => {
     if (!deleteTarget) return;
-    setData((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await pengurusService.remove(deleteTarget.id);
+      await muat(false);
+      setDeleteTarget(null);
+    } catch (err) {
+      setDeleteError(pesanError(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const tutupHapus = () => {
     setDeleteTarget(null);
+    setDeleteError(null);
   };
 
   // ---------- Render ----------
@@ -339,7 +424,26 @@ export default function DataPengurus() {
               </tr>
             </thead>
             <tbody className={`divide-y ${c.divider}`}>
-              {pageData.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className={`px-5 py-12 text-center ${c.muted}`}>
+                    Memuat data pengurus...
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-12 text-center">
+                    <p className={`text-sm ${c.text}`}>{error}</p>
+                    <button
+                      type="button"
+                      onClick={() => void muat()}
+                      className={`mt-3 rounded-full border px-5 py-2 text-sm font-medium transition-colors ${c.ghost}`}
+                    >
+                      Coba lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : pageData.length === 0 ? (
                 <tr>
                   <td colSpan={7} className={`px-5 py-12 text-center ${c.muted}`}>
                     Data pengurus tidak ditemukan.
@@ -367,14 +471,17 @@ export default function DataPengurus() {
                     </td>
                     <td className="px-5 py-4">
                       <span
-                        className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${c.jabatan[p.jabatan]}`}
+                        className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
+                          c.jabatan[p.jabatan as Jabatan] ??
+                          c.jabatan["Anggota Seksi"]
+                        }`}
                       >
                         {p.jabatan}
                       </span>
                     </td>
                     <td className="px-5 py-4">
                       <p className={c.text}>{p.email}</p>
-                      <p className={`text-xs ${c.muted}`}>{p.noHp}</p>
+                      <p className={`text-xs ${c.muted}`}>{p.noHp ?? "-"}</p>
                     </td>
                     <td className={`whitespace-nowrap px-5 py-4 ${c.text}`}>
                       {p.periode}
@@ -382,10 +489,10 @@ export default function DataPengurus() {
                     <td className="px-5 py-4">
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                          p.status === "Aktif" ? c.badgeOn : c.badgeOff
+                          p.status === "AKTIF" ? c.badgeOn : c.badgeOff
                         }`}
                       >
-                        {p.status}
+                        {statusLabel(p.status)}
                       </span>
                     </td>
                     <td className="px-5 py-4">
@@ -481,6 +588,7 @@ export default function DataPengurus() {
                   value={form.nama}
                   onChange={handleChange}
                   required
+                  minLength={2}
                   className={`${field} rounded-xl px-4 py-2.5`}
                   placeholder="Masukkan nama lengkap"
                 />
@@ -512,6 +620,7 @@ export default function DataPengurus() {
                     value={form.periode}
                     onChange={handleChange}
                     required
+                    minLength={4}
                     className={`${field} rounded-xl px-4 py-2.5`}
                     placeholder="2025/2026"
                   />
@@ -537,10 +646,12 @@ export default function DataPengurus() {
                     No. HP
                   </label>
                   <input
+                    type="tel"
                     name="noHp"
                     value={form.noHp}
                     onChange={handleChange}
                     required
+                    minLength={8}
                     className={`${field} rounded-xl px-4 py-2.5`}
                     placeholder="08xxxxxxxxxx"
                   />
@@ -560,19 +671,32 @@ export default function DataPengurus() {
                   </select>
                 </div>
               </div>
+
+              {formError && (
+                <div className={`rounded-xl border px-4 py-2.5 text-sm ${c.errorBox}`}>
+                  {formError}
+                </div>
+              )}
+
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={tutupForm}
-                  className={`rounded-full border px-6 py-2.5 text-sm font-medium transition-colors ${c.ghost}`}
+                  disabled={saving}
+                  className={`rounded-full border px-6 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${c.ghost}`}
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className={`rounded-full px-6 py-2.5 text-sm font-semibold transition-colors ${c.primary}`}
+                  disabled={saving}
+                  className={`rounded-full px-6 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${c.primary}`}
                 >
-                  {editId !== null ? "Simpan Perubahan" : "Tambah"}
+                  {saving
+                    ? "Menyimpan..."
+                    : editId !== null
+                      ? "Simpan Perubahan"
+                      : "Tambah"}
                 </button>
               </div>
             </form>
@@ -593,20 +717,27 @@ export default function DataPengurus() {
               Data <span className="font-semibold">{deleteTarget.nama}</span>{" "}
               akan dihapus dan tidak dapat dikembalikan.
             </p>
+            {deleteError && (
+              <div className={`mt-4 rounded-xl border px-4 py-2.5 text-sm ${c.errorBox}`}>
+                {deleteError}
+              </div>
+            )}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setDeleteTarget(null)}
-                className={`rounded-full border px-6 py-2.5 text-sm font-medium transition-colors ${c.ghost}`}
+                onClick={tutupHapus}
+                disabled={deleting}
+                className={`rounded-full border px-6 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${c.ghost}`}
               >
                 Batal
               </button>
               <button
                 type="button"
-                onClick={konfirmasiHapus}
-                className={`rounded-full px-6 py-2.5 text-sm font-semibold transition-colors ${c.danger}`}
+                onClick={() => void konfirmasiHapus()}
+                disabled={deleting}
+                className={`rounded-full px-6 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${c.danger}`}
               >
-                Hapus
+                {deleting ? "Menghapus..." : "Hapus"}
               </button>
             </div>
           </div>

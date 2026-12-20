@@ -259,6 +259,19 @@
               }
             ]
           },
+          "StatusPengurus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "AKTIF",
+                "value": "AKTIF"
+              },
+              {
+                "name": "NONAKTIF",
+                "value": "NONAKTIF"
+              }
+            ]
+          },
           "StatusTransaksi": {
             "codecId": "pg/text@1",
             "members": [
@@ -1817,8 +1830,8 @@
           },
           "Pengurus": {
             "fields": {
-              "divisi": {
-                "nullable": true,
+              "email": {
+                "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -1838,59 +1851,46 @@
                   "kind": "scalar"
                 }
               },
-              "periodeId": {
+              "nama": {
                 "nullable": false,
                 "type": {
-                  "codecId": "pg/int4@1",
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
-              "userId": {
-                "nullable": false,
+              "noHp": {
+                "nullable": true,
                 "type": {
-                  "codecId": "pg/int4@1",
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
-              }
-            },
-            "relations": {
+              },
               "periode": {
-                "cardinality": "N:1",
                 "nullable": false,
-                "on": {
-                  "localFields": [
-                    "periodeId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "PeriodeKepengurusan",
-                  "namespace": "public"
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
                 }
               },
-              "user": {
-                "cardinality": "N:1",
+              "status": {
                 "nullable": false,
-                "on": {
-                  "localFields": [
-                    "userId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
                 },
-                "to": {
-                  "model": "User",
-                  "namespace": "public"
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "StatusPengurus",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               }
             },
+            "relations": {},
             "storage": {
               "fields": {
-                "divisi": {
-                  "column": "divisi"
+                "email": {
+                  "column": "email"
                 },
                 "id": {
                   "column": "id"
@@ -1898,11 +1898,17 @@
                 "jabatan": {
                   "column": "jabatan"
                 },
-                "periodeId": {
-                  "column": "periodeId"
+                "nama": {
+                  "column": "nama"
                 },
-                "userId": {
-                  "column": "userId"
+                "noHp": {
+                  "column": "noHp"
+                },
+                "periode": {
+                  "column": "periode"
+                },
+                "status": {
+                  "column": "status"
                 }
               },
               "namespaceId": "public",
@@ -1960,21 +1966,6 @@
                 },
                 "to": {
                   "model": "Kegiatan",
-                  "namespace": "public"
-                }
-              },
-              "pengurus": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "periodeId"
-                  ]
-                },
-                "to": {
-                  "model": "Pengurus",
                   "namespace": "public"
                 }
               }
@@ -2752,21 +2743,6 @@
                 },
                 "to": {
                   "model": "Pengumuman",
-                  "namespace": "public"
-                }
-              },
-              "pengurus": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "userId"
-                  ]
-                },
-                "to": {
-                  "model": "Pengurus",
                   "namespace": "public"
                 }
               },
@@ -4279,11 +4255,18 @@
               "uniques": []
             },
             "Pengurus": {
+              "checks": [
+                {
+                  "expression": "\"status\" IN ('AKTIF', 'NONAKTIF')",
+                  "name": "Pengurus_status_check_8220077f",
+                  "prefix": "Pengurus_status_check"
+                }
+              ],
               "columns": {
-                "divisi": {
+                "email": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": true
+                  "nullable": false
                 },
                 "id": {
                   "codecId": "pg/int4@1",
@@ -4299,90 +4282,45 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
-                "periodeId": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
+                "nama": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
                   "nullable": false
                 },
-                "userId": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
+                "noHp": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "periode": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
                   "nullable": false
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "AKTIF"
+                  },
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "StatusPengurus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 }
               },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "Pengurus_userId_idx_a489d58a"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "userId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Pengurus"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "User"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "Pengurus_periodeId_idx_ba54dc70"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "periodeId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Pengurus"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "PeriodeKepengurusan"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "periodeId"
-                  ],
-                  "name": "Pengurus_periodeId_idx_ba54dc70",
-                  "prefix": "Pengurus_periodeId_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "userId"
-                  ],
-                  "name": "Pengurus_userId_idx_a489d58a",
-                  "prefix": "Pengurus_userId_idx",
-                  "unique": false
-                }
-              ],
+              "foreignKeys": [],
+              "indexes": [],
               "primaryKey": {
                 "columns": [
                   "id"
                 ]
               },
-              "uniques": [
-                {
-                  "columns": [
-                    "userId",
-                    "periodeId"
-                  ]
-                }
-              ]
+              "uniques": []
             },
             "PeriodeKepengurusan": {
               "columns": {
@@ -5148,6 +5086,13 @@
                 "ALPA"
               ]
             },
+            "StatusPengurus": {
+              "kind": "valueSet",
+              "values": [
+                "AKTIF",
+                "NONAKTIF"
+              ]
+            },
             "StatusTransaksi": {
               "kind": "valueSet",
               "values": [
@@ -5170,7 +5115,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "80a26acc26d21f69f0c36207d7cec4d911a07d252aafdce8b0c3e9eeab9d6091"
+    "storageHash": "951de5fc84b3235bb165ab44cabd10310b35ea5172a6073224e5d9fb6f71657f"
   },
   "execution": {
     "executionHash": "6e3d16c36ebaf4abc5a132d532552a68c004e31d8fcc50d6b214cf16b6d081ce",

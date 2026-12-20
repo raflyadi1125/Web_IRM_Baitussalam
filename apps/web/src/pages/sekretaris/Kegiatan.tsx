@@ -1,9 +1,11 @@
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Search, Plus, Save, Pencil, Trash2, ClipboardCheck, Clock, Ban } from "lucide-react";
 // NOTE: sesuaikan path import ini dengan lokasi file Anda
 import { useTheme } from "../../contexts/ThemeContext";
 import OptionCards from "../../components/OptionCards";
 import AbsensiPanel from "../../components/absensi/AbsensiPanel";
+import { pengurusService } from "../../services/pengurus";
+import type { PengurusApi } from "../../services/pengurus";
 import {
   DAFTAR_STATUS,
   kegiatan,
@@ -47,6 +49,72 @@ export default function KegiatanSekretaris() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
+  // Daftar pengurus untuk pilihan penanggung jawab
+  const [pengurus, setPengurus] = useState<PengurusApi[]>([]);
+  const [pjError, setPjError] = useState("");
+  // Kotak ketik penanggung jawab: teks yang diketik, daftar saran terbuka, dan baris yang disorot
+  const [pjQuery, setPjQuery] = useState("");
+  const [pjBuka, setPjBuka] = useState(false);
+  const [pjSorot, setPjSorot] = useState(0);
+
+  // Muat data pengurus setiap form dibuka, supaya selalu yang terbaru
+  useEffect(() => {
+    if (!showForm) return;
+    let batal = false;
+    pengurusService
+      .list()
+      .then((list) => {
+        if (batal) return;
+        setPengurus(list);
+        setPjError("");
+      })
+      .catch(() => {
+        if (!batal) setPjError("Gagal memuat data pengurus. Tutup form lalu coba lagi.");
+      });
+    return () => {
+      batal = true;
+    };
+  }, [showForm]);
+
+  // Hanya pengurus aktif, nama unik (satu orang bisa muncul di beberapa periode)
+  const daftarPJ = useMemo(() => {
+    const unik = new Map<string, PengurusApi>();
+    pengurus
+      .filter((p) => p.status === "AKTIF")
+      .forEach((p) => {
+        if (!unik.has(p.nama)) unik.set(p.nama, p);
+      });
+    return Array.from(unik.values()).sort((a, b) => a.nama.localeCompare(b.nama));
+  }, [pengurus]);
+
+  const pjDipilih = daftarPJ.some((p) => p.nama === form.penanggungJawab)
+    ? form.penanggungJawab
+    : "";
+  // Penanggung jawab lama (data lama) yang ternyata bukan pengurus aktif
+  const pjTidakValid = form.penanggungJawab !== "" && pjDipilih === "" && daftarPJ.length > 0;
+
+  // Saran: cocok dengan nama atau jabatan; kosong atau sudah terpilih = tampilkan semua
+  const saran = useMemo(() => {
+    const q = pjQuery.trim().toLowerCase();
+    if (!q || (pjDipilih && pjQuery === pjDipilih)) return daftarPJ;
+    return daftarPJ.filter(
+      (p) => p.nama.toLowerCase().includes(q) || p.jabatan.toLowerCase().includes(q)
+    );
+  }, [daftarPJ, pjQuery, pjDipilih]);
+  const sorot = Math.min(pjSorot, Math.max(saran.length - 1, 0));
+
+  // Jaga baris yang disorot (panah atas/bawah) tetap terlihat di dalam daftar
+  useEffect(() => {
+    if (pjBuka) document.getElementById(`kg-pj-opt-${sorot}`)?.scrollIntoView({ block: "nearest" });
+  }, [pjBuka, sorot]);
+
+  // Menekan nama pengurus langsung menjadikannya penanggung jawab
+  const pilihPJ = (pj: PengurusApi) => {
+    setForm({ ...form, penanggungJawab: pj.nama });
+    setPjQuery(pj.nama);
+    setPjBuka(false);
+  };
+
   const hasil = useMemo(
     () =>
       data
@@ -67,6 +135,8 @@ export default function KegiatanSekretaris() {
     setEditId(null);
     setForm(formKosong);
     setError("");
+    setPjQuery("");
+    setPjBuka(false);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -77,13 +147,14 @@ export default function KegiatanSekretaris() {
     if (form.waktuSelesai && form.waktuSelesai <= form.waktu)
       return setError("Waktu selesai harus setelah waktu mulai.");
     if (!form.lokasi.trim()) return setError("Lokasi wajib diisi.");
-    if (!form.penanggungJawab.trim()) return setError("Penanggung jawab wajib diisi.");
+    if (!pjDipilih)
+      return setError("Penanggung jawab harus dipilih: ketik nama, lalu tekan nama pengurus yang muncul.");
 
     const payload: KegiatanInput = {
       ...form,
       nama: form.nama.trim(),
       lokasi: form.lokasi.trim(),
-      penanggungJawab: form.penanggungJawab.trim(),
+      penanggungJawab: pjDipilih,
       deskripsi: form.deskripsi.trim(),
     };
 
@@ -104,6 +175,8 @@ export default function KegiatanSekretaris() {
     const { id, ...rest } = k;
     setEditId(id);
     setForm(rest);
+    setPjQuery(rest.penanggungJawab);
+    setPjBuka(false);
     setShowForm(true);
     setError("");
   };
@@ -145,6 +218,9 @@ export default function KegiatanSekretaris() {
         } as Record<StatusKegiatan, string>,
         actEdit: "text-lime-300 hover:bg-lime-300/10",
         actDel: "text-rose-300 hover:bg-rose-400/10",
+        suggest: "border-white/10 bg-[#1a2015] shadow-xl",
+        suggestActive: "bg-lime-300/15 text-lime-300",
+        suggestIdle: "text-white/80",
       }
     : {
         card: "border-slate-200 bg-white shadow-sm",
@@ -171,6 +247,9 @@ export default function KegiatanSekretaris() {
         } as Record<StatusKegiatan, string>,
         actEdit: "text-lime-700 hover:bg-lime-50",
         actDel: "text-red-600 hover:bg-red-50",
+        suggest: "border-slate-200 bg-white shadow-xl",
+        suggestActive: "bg-lime-50 text-lime-800",
+        suggestIdle: "text-slate-700",
       };
 
   const card = `rounded-3xl border p-6 ${c.card}`;
@@ -293,16 +372,103 @@ export default function KegiatanSekretaris() {
                 className={inputClass}
               />
             </div>
-            <div>
+            <div className="relative">
               <label htmlFor="kg-pj" className={labelClass}>
-                Penanggung Jawab
+                Penanggung Jawab (pengurus)
               </label>
               <input
                 id="kg-pj"
-                value={form.penanggungJawab}
-                onChange={(e) => setForm({ ...form, penanggungJawab: e.target.value })}
+                type="text"
+                role="combobox"
+                aria-expanded={pjBuka}
+                aria-controls="kg-pj-list"
+                aria-autocomplete="list"
+                aria-activedescendant={pjBuka && saran.length > 0 ? `kg-pj-opt-${sorot}` : undefined}
+                autoComplete="off"
+                value={pjQuery}
+                placeholder="Ketik nama pengurus..."
+                onChange={(e) => {
+                  setPjQuery(e.target.value);
+                  setPjBuka(true);
+                  setPjSorot(0);
+                  // Mengetik membatalkan pilihan sebelumnya; harus menekan salah satu saran lagi
+                  if (form.penanggungJawab) setForm({ ...form, penanggungJawab: "" });
+                }}
+                onFocus={() => setPjBuka(true)}
+                onBlur={() => {
+                  setPjBuka(false);
+                  if (pjDipilih) setPjQuery(pjDipilih);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setPjBuka(true);
+                    setPjSorot(Math.min(sorot + 1, Math.max(saran.length - 1, 0)));
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setPjSorot(Math.max(sorot - 1, 0));
+                  } else if (e.key === "Enter" && pjBuka && saran[sorot]) {
+                    e.preventDefault();
+                    pilihPJ(saran[sorot]);
+                  } else if (e.key === "Escape" && pjBuka) {
+                    e.stopPropagation(); // jangan ikut menutup form
+                    setPjBuka(false);
+                  }
+                }}
                 className={inputClass}
               />
+              {pjBuka && (
+                <ul
+                  id="kg-pj-list"
+                  role="listbox"
+                  className={`absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-2xl border p-1 ${c.suggest}`}
+                >
+                  {saran.length === 0 ? (
+                    <li className={`px-3 py-2 text-sm ${c.muted}`}>
+                      Tidak ada pengurus aktif yang cocok.
+                    </li>
+                  ) : (
+                    saran.map((pj, i) => (
+                      <li
+                        key={pj.nama}
+                        id={`kg-pj-opt-${i}`}
+                        role="option"
+                        aria-selected={pj.nama === pjDipilih}
+                        onMouseDown={(e) => {
+                          e.preventDefault(); // jaga fokus supaya blur tidak menutup daftar lebih dulu
+                          pilihPJ(pj);
+                        }}
+                        onMouseEnter={() => setPjSorot(i)}
+                        className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm ${
+                          i === sorot ? c.suggestActive : c.suggestIdle
+                        }`}
+                      >
+                        <span className="font-medium">{pj.nama}</span>
+                        <span className={`text-xs ${c.muted}`}>{pj.jabatan}</span>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              )}
+              {pjError ? (
+                <p className={`mt-1.5 text-xs ${c.fieldError}`}>{pjError}</p>
+              ) : pjTidakValid ? (
+                <p className={`mt-1.5 text-xs ${c.fieldError}`}>
+                  &ldquo;{form.penanggungJawab}&rdquo; bukan pengurus aktif. Ketik lalu pilih ulang dari saran.
+                </p>
+              ) : pjDipilih ? (
+                <p className={`mt-1.5 text-xs ${c.muted}`}>
+                  Terpilih: {pjDipilih} — {daftarPJ.find((pj) => pj.nama === pjDipilih)?.jabatan}
+                </p>
+              ) : pjQuery.trim() !== "" && !pjBuka ? (
+                <p className={`mt-1.5 text-xs ${c.fieldError}`}>
+                  Tekan salah satu nama dari saran agar terpilih.
+                </p>
+              ) : daftarPJ.length === 0 ? (
+                <p className={`mt-1.5 text-xs ${c.muted}`}>
+                  Belum ada pengurus aktif. Tambahkan dulu di menu Data Pengurus.
+                </p>
+              ) : null}
             </div>
             <OptionCards
               className="md:col-span-2"

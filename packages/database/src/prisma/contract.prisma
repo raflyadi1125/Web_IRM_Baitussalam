@@ -17,6 +17,11 @@ enum UserStatus {
   NONAKTIF
 }
 
+enum StatusPengurus {
+  AKTIF
+  NONAKTIF
+}
+
 enum KategoriKegiatan {
   RUTIN
   KAJIAN
@@ -96,7 +101,6 @@ model User {
   createdAt DateTime   @default(now())
   updatedAt temporal.updatedAt()
 
-  pengurus           Pengurus[]
   kegiatanDibuat     Kegiatan[]        @relation("KegiatanDibuat")
   panitia            PanitiaKegiatan[]
   absensi            Absensi[]         @relation("AbsensiPeserta")
@@ -122,21 +126,17 @@ model PeriodeKepengurusan {
   selesai DateTime
   aktif   Boolean  @default(false)
 
-  pengurus Pengurus[]
   kegiatan Kegiatan[]
 }
 
 model Pengurus {
-  id        Int     @id @default(autoincrement())
-  userId    Int
-  periodeId Int
-  jabatan   String // Ketua, Wakil Ketua, Sekretaris, Bendahara, Koordinator, dll.
-  divisi    String?
-
-  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  periode PeriodeKepengurusan @relation(fields: [periodeId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, periodeId])
+  id      Int            @id @default(autoincrement())
+  nama    String
+  email   String
+  noHp    String?
+  jabatan String // Ketua, Wakil Ketua, Sekretaris, Bendahara, Koordinator, dll.
+  periode String // contoh: 2025/2026
+  status  StatusPengurus @default(AKTIF)
 }
 
 // ----------------------------------------------------------------------------
